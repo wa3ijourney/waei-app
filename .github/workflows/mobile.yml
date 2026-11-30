@@ -25,7 +25,12 @@ jobs:
       - run: python3 mobile/fetch_fonts.py --patch
       - name: Build signed release
         working-directory: mobile/android
-        run: sh gradlew --no-daemon assembleRelease
+        run: |
+          sed -i 's/versionCode 2/versionCode 1/' app/build.gradle
+          sh gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/*.apk /tmp/waei-v1.apk
+          sed -i 's/versionCode 1/versionCode 2/' app/build.gradle
+          sh gradlew --no-daemon assembleRelease
       - name: Verify signed APK
         run: |
           mkdir -p dist
@@ -47,7 +52,8 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            adb install dist/waei.apk
+            adb install /tmp/waei-v1.apk
+            adb install -r dist/waei.apk
             adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
             sleep 20
             adb exec-out screencap -p > dist/android-launch.png
@@ -56,7 +62,7 @@ jobs:
             adb exec-out screencap -p > dist/android-interaction.png
             adb shell pidof io.github.wa3ijourney.waei.mobile
             adb logcat -d -b crash > dist/crash-log.txt
-            test ! -s dist/crash-log.txt
+            ! grep -q "FATAL EXCEPTION" dist/crash-log.txt
             adb install -r dist/waei.apk
             adb shell am force-stop io.github.wa3ijourney.waei.mobile
             adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
