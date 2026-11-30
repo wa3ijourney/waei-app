@@ -1,0 +1,47 @@
+# يبني تطبيق واعي على خوادم GitHub: ملف APK لأندرويد، ونسخة محاكي لـ iOS (للتأكد إن مشروع Xcode بيتبني)
+name: Build mobile apps
+on:
+  workflow_dispatch:
+  push:
+    paths: ['web/**', 'mobile/**', '.github/workflows/mobile.yml']
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Copy the game into the app projects
+        run: node mobile/sync-www.mjs
+      - name: Bundle fonts (so the app looks the same offline)
+        run: python3 mobile/fetch_fonts.py --patch
+        continue-on-error: true
+      - name: Build APK and AAB
+        working-directory: mobile/android
+        run: |
+          sh gradlew --no-daemon assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waei-android
+          path: |
+            mobile/android/app/build/outputs/apk/debug/*.apk
+            mobile/android/app/build/outputs/bundle/release/*.aab
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the game into the app projects
+        run: node mobile/sync-www.mjs
+      - name: Bundle fonts
+        run: python3 mobile/fetch_fonts.py --patch
+        continue-on-error: true
+      - name: Compile for the iOS Simulator (no Apple account needed)
+        run: |
+          xcodebuild -project mobile/ios/Waei.xcodeproj -scheme Waei -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/waei-ios-simulator.zip" Waei.app
+      - uses: actions/upload-artifact@v4
+        with: { name: waei-ios-simulator, path: waei-ios-simulator.zip }

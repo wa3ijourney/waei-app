@@ -1,0 +1,35 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		AE0000000000000000000003 = {isa = PBXBuildFile; fileRef = AE0000000000000000000002;};
+		AE0000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>";};
+		AE0000000000000000000005 = {isa = PBXBuildFile; fileRef = AE0000000000000000000004;};
+		AE0000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>";};
+		AE0000000000000000000007 = {isa = PBXBuildFile; fileRef = AE0000000000000000000006;};
+		AE0000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameViewController.swift; sourceTree = "<group>";};
+		AE0000000000000000000009 = {isa = PBXBuildFile; fileRef = AE0000000000000000000008;};
+		AE0000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>";};
+		AE000000000000000000000B = {isa = PBXBuildFile; fileRef = AE000000000000000000000A;};
+		AE000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>";};
+		AE000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";};
+		AE000000000000000000000D = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Waei.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		AE000000000000000000000E = {isa = PBXGroup; children = (AE000000000000000000000F, AE0000000000000000000010); sourceTree = "<group>";};
+		AE000000000000000000000F = {isa = PBXGroup; children = (AE0000000000000000000002, AE0000000000000000000004, AE0000000000000000000006, AE0000000000000000000008, AE000000000000000000000A, AE000000000000000000000C); path = Waei; sourceTree = "<group>";};
+		AE0000000000000000000010 = {isa = PBXGroup; children = (AE000000000000000000000D); name = Products; sourceTree = "<group>";};
+		AE0000000000000000000013 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AE0000000000000000000003, AE0000000000000000000005, AE0000000000000000000007); runOnlyForDeploymentPostprocessing = 0;};
+		AE0000000000000000000014 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AE0000000000000000000009, AE000000000000000000000B); runOnlyForDeploymentPostprocessing = 0;};
+		AE0000000000000000000015 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AE0000000000000000000011 = {isa = PBXNativeTarget; buildConfigurationList = AE000000000000000000001B; buildPhases = (AE0000000000000000000013, AE0000000000000000000015, AE0000000000000000000014); buildRules = (); dependencies = (); name = Waei; productName = Waei; productReference = AE000000000000000000000D; productType = "com.apple.product-type.application";};
+		AE0000000000000000000012 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = AE000000000000000000001A; compatibilityVersion = "Xcode 14.0"; developmentRegion = ar; hasScannedForEncodings = 0; knownRegions = (ar, en, Base); mainGroup = AE000000000000000000000E; productRefGroup = AE0000000000000000000010; projectDirPath = ""; projectRoot = ""; targets = (AE0000000000000000000011);};
+		AE0000000000000000000016 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SDKROOT = iphoneos; DEBUG_INFORMATION_FORMAT = dwarf; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; ENABLE_TESTABILITY = YES; GCC_OPTIMIZATION_LEVEL = 0;}; name = Debug;};
+		AE0000000000000000000017 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SDKROOT = iphoneos; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES;}; name = Release;};
+		AE0000000000000000000018 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Waei/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.wa3ijourney.waei; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug;};
+		AE0000000000000000000019 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Waei/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = io.github.wa3ijourney.waei; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release;};
+		AE000000000000000000001A = {isa = XCConfigurationList; buildConfigurations = (AE0000000000000000000016, AE0000000000000000000017); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AE000000000000000000001B = {isa = XCConfigurationList; buildConfigurations = (AE0000000000000000000018, AE0000000000000000000019); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+	};
+	rootObject = AE0000000000000000000012;
+}
