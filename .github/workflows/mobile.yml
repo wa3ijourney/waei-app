@@ -1,45 +1,74 @@
-# يبني تطبيق واعي على خوادم GitHub: ملف APK لأندرويد، ونسخة محاكي لـ iOS (للتأكد إن مشروع Xcode بيتبني)
-name: Build preview Android app (fix1)
+name: Signed Android distribution
 on:
-  workflow_dispatch:
   push:
-    branches: ['preview-fix1']
+    branches: ['android-distribution']
     paths: ['web/**']
-
+  workflow_dispatch:
 permissions:
   contents: write
-
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - name: Copy the game into the app projects
-        run: node mobile/sync-www.mjs
-      - name: Bundle fonts (so the app looks the same offline)
-        run: python3 mobile/fetch_fonts.py --patch
-        continue-on-error: true
-      - name: Build APK and AAB
-        working-directory: mobile/android
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore durable signing key
+        env:
+          SIGNING_KEY: ${{ secrets.WAEI_RELEASE_KEYSTORE_B64 }}
         run: |
-          sh gradlew --no-daemon assembleDebug bundleRelease
-      - name: Publish debug APK and AAB as a GitHub Release
+          test -n "$SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > mobile/android/waei.jks
+          chmod 600 mobile/android/waei.jks
+          printf 'storeFile=waei.jks\nstorePassword=android\nkeyAlias=waei\nkeyPassword=android\n' > mobile/android/keystore.properties
+      - run: node mobile/sync-www.mjs
+      - run: python3 mobile/fetch_fonts.py --patch
+      - name: Build signed release
+        working-directory: mobile/android
+        run: sh gradlew --no-daemon assembleRelease
+      - name: Verify signed APK
+        run: |
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/release/*.apk dist/waei.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs dist/waei.apk
+          "$BT/aapt" dump badging dist/waei.apk > dist/package-info.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch on Android 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install dist/waei.apk
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 20
+            adb exec-out screencap -p > dist/android-launch.png
+            adb shell input tap 540 1100
+            sleep 3
+            adb exec-out screencap -p > dist/android-interaction.png
+            adb shell pidof io.github.wa3ijourney.waei.mobile
+            adb logcat -d -b crash > dist/crash-log.txt
+            test ! -s dist/crash-log.txt
+            adb install -r dist/waei.apk
+            adb shell am force-stop io.github.wa3ijourney.waei.mobile
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 5
+            adb shell pidof io.github.wa3ijourney.waei.mobile
+      - name: Publish final distribution
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p dist
-          cp mobile/android/app/build/outputs/apk/debug/*.apk dist/waei-debug.apk
-          cp mobile/android/app/build/outputs/bundle/release/*.aab dist/waei-release-unsigned.aab
-          NOTES="PREVIEW build (fix1). Separate app id io.github.wa3ijourney.waei.preview, installs next to the normal app. Not the latest release. Debug build for testing only. waei-debug.apk installs directly on Android (allow installs from this source). waei-release-unsigned.aab is NOT signed and cannot go to Google Play as is."
-          if gh release view debug-preview-fix1 >/dev/null 2>&1; then
-            gh release upload debug-preview-fix1 dist/waei-debug.apk dist/waei-release-unsigned.aab --clobber
-          else
-            gh release create debug-preview-fix1 dist/waei-debug.apk dist/waei-release-unsigned.aab --target preview-fix1 --title "Waei Android PREVIEW fix1" --notes "$NOTES" --prerelease
-          fi
+          gh release create android-v1.0.1 dist/waei.apk dist/android-launch.png dist/android-interaction.png dist/package-info.txt dist/crash-log.txt --target android-distribution --title 'واعي 1.0.1 - Android' --notes 'Android distribution. App name: واعي. New installation identity, separate from earlier builds. Existing saves are not removed or imported. Signed with a persistent key. Install/launch checked on Android 35 emulator; not tested on a physical phone.' --latest
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: waei-android
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
-
+          name: android-verification
+          path: dist/
