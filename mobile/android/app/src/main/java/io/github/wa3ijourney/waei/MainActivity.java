@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private static final int NIGHT = Color.rgb(12, 21, 48);
 
     private WebView web;
+    private int topInsetPx = 0;
     private long lastBack;
 
     @Override
@@ -60,11 +61,20 @@ public class MainActivity extends Activity {
                 DisplayCutout c = insets.getDisplayCutout();
                 if (c != null) { l = c.getSafeInsetLeft(); t = c.getSafeInsetTop(); r = c.getSafeInsetRight(); b = c.getSafeInsetBottom(); }
             }
-            v.setPadding(l, t, r, b);
+            // الاستغلال الكامل للشاشة: الويب فيو يبدأ من أول الشاشة، واللعبة تاخد قيمة النوتش بس عن طريق --sat
+            topInsetPx = t;
+            v.setPadding(l, 0, r, b);
+            pushInset();
             return insets;
         });
         setContentView(root);
         createWebView(root);
+    }
+
+    private void pushInset() {
+        if (web == null) return;
+        float d = getResources().getDisplayMetrics().density;
+        web.evaluateJavascript("document.documentElement.style.setProperty('--sat','" + Math.round(topInsetPx / d) + "px')", null);
     }
 
     private void createWebView(FrameLayout root) {
@@ -99,6 +109,11 @@ public class MainActivity extends Activity {
                 } catch (IOException e) {
                     return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
                 }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pushInset();
             }
 
             @Override
