@@ -10,7 +10,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'io.github.wa3ijourney.waei'
+        applicationId 'io.github.wa3ijourney.waei.preview'
         minSdk 24
         targetSdk 35
         versionCode 1
