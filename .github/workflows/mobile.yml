@@ -1,9 +1,10 @@
 # يبني تطبيق واعي على خوادم GitHub: ملف APK لأندرويد، ونسخة محاكي لـ iOS (للتأكد إن مشروع Xcode بيتبني)
-name: Build mobile apps
+name: Build preview Android app (fix1)
 on:
   workflow_dispatch:
   push:
-    paths: ['web/**', 'mobile/**', '.github/workflows/mobile.yml']
+    branches: ['preview-fix1']
+    paths: ['web/**']
 
 permissions:
   contents: write
@@ -31,33 +32,14 @@ jobs:
           mkdir -p dist
           cp mobile/android/app/build/outputs/apk/debug/*.apk dist/waei-debug.apk
           cp mobile/android/app/build/outputs/bundle/release/*.aab dist/waei-release-unsigned.aab
-          NOTES="Debug build for testing only. waei-debug.apk installs directly on Android (allow installs from this source). waei-release-unsigned.aab is NOT signed and cannot go to Google Play as is."
-          if gh release view debug-latest >/dev/null 2>&1; then
-            gh release upload debug-latest dist/waei-debug.apk dist/waei-release-unsigned.aab --clobber
+          NOTES="PREVIEW build (fix1). Separate app id io.github.wa3ijourney.waei.preview, installs next to the normal app. Not the latest release. Debug build for testing only. waei-debug.apk installs directly on Android (allow installs from this source). waei-release-unsigned.aab is NOT signed and cannot go to Google Play as is."
+          if gh release view debug-preview-fix1 >/dev/null 2>&1; then
+            gh release upload debug-preview-fix1 dist/waei-debug.apk dist/waei-release-unsigned.aab --clobber
           else
-            gh release create debug-latest dist/waei-debug.apk dist/waei-release-unsigned.aab --title "Waei Android debug build" --notes "$NOTES" --prerelease
+            gh release create debug-preview-fix1 dist/waei-debug.apk dist/waei-release-unsigned.aab --target preview-fix1 --title "Waei Android PREVIEW fix1" --notes "$NOTES" --prerelease
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: waei-android
-          path: |
-            mobile/android/app/build/outputs/apk/debug/*.apk
-            mobile/android/app/build/outputs/bundle/release/*.aab
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
 
-  ios:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - name: Copy the game into the app projects
-        run: node mobile/sync-www.mjs
-      - name: Bundle fonts
-        run: python3 mobile/fetch_fonts.py --patch
-        continue-on-error: true
-      - name: Compile for the iOS Simulator (no Apple account needed)
-        run: |
-          xcodebuild -project mobile/ios/Waei.xcodeproj -scheme Waei -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/waei-ios-simulator.zip" Waei.app
-      - uses: actions/upload-artifact@v4
-        with: { name: waei-ios-simulator, path: waei-ios-simulator.zip }
