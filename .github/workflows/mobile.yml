@@ -72,7 +72,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create android-v1.0.1 dist/waei.apk dist/android-launch.png dist/android-interaction.png dist/package-info.txt dist/crash-log.txt --target android-distribution --title 'واعي 1.0.1 - Android' --notes 'Android distribution. App name: واعي. New installation identity, separate from earlier builds. Existing saves are not removed or imported. Signed with a persistent key. Install/launch checked on Android 35 emulator; not tested on a physical phone.' --latest
+          if gh release view android-v1.0.1; then
+            gh release upload android-v1.0.1 dist/waei.apk dist/android-launch.png dist/android-interaction.png dist/package-info.txt --clobber
+            gh release edit android-v1.0.1 --draft=false --latest
+          else
+            gh release create android-v1.0.1 dist/waei.apk dist/android-launch.png dist/android-interaction.png dist/package-info.txt --target android-distribution --title 'واعي 1.0.1 - Android' --notes 'Android distribution. App name: واعي. New installation identity, separate from earlier builds. Existing saves are not removed or imported. Signed with a persistent key. Install/launch checked on Android 35 emulator; not tested on a physical phone.' --latest
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
