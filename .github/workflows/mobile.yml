@@ -58,7 +58,11 @@ jobs:
             sleep 20
             adb shell input tap 927 631
             sleep 2
+            adb shell input tap 540 1360
+            sleep 2
             adb exec-out screencap -p > dist/android-launch.png
+            adb shell input tap 540 1251
+            sleep 2
             adb shell input tap 540 1251
             sleep 8
             adb exec-out screencap -p > dist/android-interaction.png
