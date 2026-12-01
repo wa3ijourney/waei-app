@@ -60,12 +60,24 @@ jobs:
             sleep 2
             adb shell input tap 540 1360
             sleep 2
+            echo "--- FOCUS BEFORE SHOTS ---"
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
             adb exec-out screencap -p > dist/android-launch.png
-            adb shell input tap 540 1251
-            sleep 2
-            adb shell input tap 540 1251
-            sleep 8
+            echo "--- TAP START BUTTON 540,1240 ---"
+            adb shell input tap 540 1240
+            sleep 6
+            echo "--- FOCUS AFTER TAP ---"
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
             adb exec-out screencap -p > dist/android-interaction.png
+            echo "--- RESUMED ACTIVITY ---"
+            adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true
+            echo "--- UIAUTOMATOR NODES ---"
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb shell cat /sdcard/ui.xml | head -c 3000 || true
+            echo ""
+            echo "--- JS CONSOLE ---"
+            adb logcat -d | grep -iE "chromium|CONSOLE" | head -60 || true
+            echo "--- END DIAGNOSTICS ---"
             adb shell pidof io.github.wa3ijourney.waei.mobile
             adb logcat -d -b crash > dist/crash-log.txt
             ! grep -q "FATAL EXCEPTION" dist/crash-log.txt
