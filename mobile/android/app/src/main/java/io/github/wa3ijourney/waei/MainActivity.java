@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private void pushInset() {
         if (web == null) return;
         float d = getResources().getDisplayMetrics().density;
-        web.evaluateJavascript("document.documentElement.style.setProperty('--sat','" + Math.round(topInsetPx / d) + "px')", null);
+        web.evaluateJavascript("document.documentElement&&document.documentElement.style.setProperty('--sat','" + Math.round(topInsetPx / d) + "px')", null);
     }
 
     private void createWebView(FrameLayout root) {
