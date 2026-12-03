@@ -87,7 +87,6 @@ jobs:
             grep -o 'text="[^"]*"' /tmp/out/ui0.xml | head -12 || true
             echo '--- feed log 0 ---'; cat /tmp/feed.log || true
             python3 /tmp/tap.py /tmp/out/ui0.xml "^Got it$" || true
-            python3 /tmp/tap2.py /tmp/out/ui0.xml "^Wait$" || true
             sleep 3
             adb devices || true
             adb shell uiautomator dump /sdcard/ui1.xml || true
@@ -102,15 +101,6 @@ jobs:
             echo '--- WaeiUpd final ---'; adb logcat -d -s WaeiUpd:D || true
             adb shell dumpsys window | grep -E 'mCurrentFocus' | head -3 || true
             adb logcat -d -s AndroidRuntime:E | tail -15 || true
-            if ! grep -q "فيه تحديث جديد" /tmp/out/ui1.xml; then
-              echo 'dialog not on top; dismissing any ANR and re-dumping'
-              python3 /tmp/tap2.py /tmp/out/ui1.xml "^Wait$" || true
-              sleep 5
-              adb shell uiautomator dump /sdcard/ui1.xml || true
-              adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
-              grep -o 'text="[^"]*"' /tmp/out/ui1.xml | grep -v 'text=""' | head -14 || true
-            fi
-            adb logcat -d -s WaeiUpd:D | grep -q "ask "
             grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
             python3 /tmp/tap.py /tmp/out/ui1.xml "دلوقتي"
             sleep 30
