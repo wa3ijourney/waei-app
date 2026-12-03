@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private long lastBack;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,6 +66,8 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         createWebView(root);
+        updater = new Updater(this);
+        updater.check(true);
     }
 
     private void createWebView(FrameLayout root) {
@@ -85,7 +88,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(true);
-        s.setUserAgentString(s.getUserAgentString() + " WaeiApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " WaeiApp/1.1");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -199,6 +202,7 @@ public class MainActivity extends Activity {
         web.resumeTimers();
         web.onResume();
         hideSystemBars();
+        if (updater != null) updater.onResume();
     }
 
     @Override
