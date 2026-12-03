@@ -60,13 +60,13 @@ jobs:
             adb reverse tcp:8080 tcp:8080
             adb install /tmp/out/lowlocal.apk
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
-            found=0; for i in 1 2 3 4; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 25; adb shell uiautomator dump /sdcard/ui.xml || true; adb shell cat /sdcard/ui.xml > out/ui.xml || true; python3 /tmp/tap2.py out/ui.xml "^Wait$" || true; sleep 3; adb shell uiautomator dump /sdcard/ui.xml || true; adb shell cat /sdcard/ui.xml > out/ui.xml || true; if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; adb logcat -d -s WaeiUpd:D | tail -4; done
+            found=0; for i in 1 2 3 4; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 25; adb shell uiautomator dump /sdcard/ui.xml || true; adb shell cat /sdcard/ui.xml > out/ui.xml || true; python3 /tmp/tap2.py out/ui.xml "^Wait$" || true; sleep 3; adb shell uiautomator dump /sdcard/ui.xml || true; adb shell cat /sdcard/ui.xml > out/ui.xml || true; if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; adb logcat -d -s WaeiUpd:D | tail -4; done; echo $found > /tmp/out/found.txt
             adb exec-out screencap -p > out/update-dialog.png || true
             grep -o 'text="[^"]*"' out/ui.xml | grep -v 'text=""' | head -14 || true
             echo '--- WaeiUpd ---'; adb logcat -d -s WaeiUpd:D || true
             echo '--- feed requests ---'; grep GET /tmp/feed.log || true
             adb logcat -d -s WaeiUpd:D | grep -q "ask 999"
-            test "$found" = 1
+            test "$(cat out/found.txt 2>/dev/null || cat /tmp/out/found.txt)" = 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
