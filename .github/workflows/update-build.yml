@@ -72,6 +72,7 @@ jobs:
           name: apks
           path: /tmp/out/
   publish:
+    if: false
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -92,7 +93,7 @@ jobs:
             gh release create "android-build-$VER" waei.apk out/launch-new.png out/package-info.txt --target android-distribution --title "واعي - تحديث $VER" --notes "Signed with the same key as android-v1.0.1. Installs over it with no data loss. Update prompt included. Checked on an Android 35 emulator only." --latest
           fi
   detect:
-    needs: publish
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -112,7 +113,7 @@ jobs:
           disable-animations: true
           script: |
             adb install out/low.apk
-            found=0; for i in 1 2 3 4; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 30; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml > out/ui.xml; if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; done; adb exec-out screencap -p > out/update-dialog.png; test "$found" = 1
+            adb shell ping -c 2 api.github.com; adb shell settings get global airplane_mode_on; found=0; for i in 1 2 3 4; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 30; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml > out/ui.xml; if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; done; adb exec-out screencap -p > out/update-dialog.png; grep -o 'text="[^"]*"' out/ui.xml | head -20; adb logcat -d | grep -iE "waei|AndroidRuntime|chromium.*(error|fail)|UnknownHost|SSL" | tail -30; test "$found" = 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
