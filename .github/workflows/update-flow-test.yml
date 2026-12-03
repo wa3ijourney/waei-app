@@ -31,8 +31,8 @@ jobs:
           sh gradlew --no-daemon assembleRelease -PverCode=105
           cp app/build/outputs/apk/release/*.apk /tmp/out/update.apk
           J=app/src/main/java/io/github/wa3ijourney/waei/Updater.java
-          sed -i 's#https://api.github.com/repos/wa3ijourney/waei-app/releases/latest#http://10.0.2.2:8080/latest.json#; s#url.startsWith("https://")#url.startsWith("http")#' $J
-          grep -n "10.0.2.2\|startsWith(\"http\")" $J
+          sed -i 's#https://api.github.com/repos/wa3ijourney/waei-app/releases/latest#http://127.0.0.1:8080/latest.json#; s#url.startsWith("https://")#url.startsWith("http")#' $J
+          grep -n "127.0.0.1\|startsWith(\"http\")" $J
           sed -i 's#private void ask(String url, long code) {#private void ask(String url, long code) { android.util.Log.d("WaeiUpd","ask "+code);#; s#String body = readAll(c.getInputStream());#String body = readAll(c.getInputStream()); android.util.Log.d("WaeiUpd","feed ok");#; s#checking = true;#checking = true; android.util.Log.d("WaeiUpd","check start");#; s#} catch (Exception ignored) {#} catch (Exception e) { android.util.Log.d("WaeiUpd","err "+e);#' $J
           grep -n 'WaeiUpd' $J
           sed -i 's#<application#<application android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
@@ -43,7 +43,7 @@ jobs:
       - name: Serve a local feed
         run: |
           cp /tmp/out/update.apk /tmp/feed/waei.apk
-          printf '{"tag_name":"android-build-999","assets":[{"name":"waei.apk","browser_download_url":"http://10.0.2.2:8080/waei.apk"}]}' > /tmp/feed/latest.json
+          printf '{"tag_name":"android-build-999","assets":[{"name":"waei.apk","browser_download_url":"http://127.0.0.1:8080/waei.apk"}]}' > /tmp/feed/latest.json
           cd /tmp/feed && nohup python3 -m http.server 8080 --bind 0.0.0.0 > /tmp/feed.log 2>&1 &
           sleep 2
           curl -s http://127.0.0.1:8080/latest.json
@@ -76,42 +76,20 @@ jobs:
           script: |
             sleep 2
             curl -s http://127.0.0.1:8080/latest.json || true
+            adb reverse tcp:8080 tcp:8080
             adb install /tmp/out/test.apk
             adb shell appops set io.github.wa3ijourney.waei.mobile REQUEST_INSTALL_PACKAGES allow
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
             adb shell settings put secure immersive_mode_confirmations confirmed || true
-            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
-            sleep 25
-            adb shell uiautomator dump /sdcard/ui0.xml
-            adb shell cat /sdcard/ui0.xml > /tmp/out/ui0.xml
-            grep -o 'text="[^"]*"' /tmp/out/ui0.xml | head -12 || true
-            echo '--- feed log 0 ---'; cat /tmp/feed.log || true
-            python3 /tmp/tap.py /tmp/out/ui0.xml "^Got it$" || true
-            python3 /tmp/tap2.py /tmp/out/ui0.xml "^Wait$" || true
-            sleep 3
-            adb devices || true
-            adb shell uiautomator dump /sdcard/ui1.xml || true
-            adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
+            found=0; for i in 1 2 3; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 25; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; python3 /tmp/tap.py /tmp/out/ui1.xml "^Got it$" || true; python3 /tmp/tap2.py /tmp/out/ui1.xml "^Wait$" || true; sleep 3; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; if grep -q "فيه تحديث جديد" /tmp/out/ui1.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; adb logcat -d -s WaeiUpd:D | tail -4; done
             adb exec-out screencap -p > /tmp/out/1-dialog.png || true
-            echo '--- WaeiUpd log ---'; adb logcat -d -s WaeiUpd:D || true
-            echo '--- proxy ---'; adb shell settings get global http_proxy || true
-            echo '--- connectivity ---'; adb shell dumpsys connectivity | grep -iE 'Active default|NetworkAgentInfo|Validated|state:' | head -12 || true
-            adb shell dumpsys window windows | grep -E 'Window #' | head -8 || true
-            echo '--- ui1 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12 || true
+            echo '--- ui1 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui1.xml | grep -v 'text=""' | head -14 || true
             echo '--- feed requests ---'; grep GET /tmp/feed.log || true
             echo '--- WaeiUpd final ---'; adb logcat -d -s WaeiUpd:D || true
             adb shell dumpsys window | grep -E 'mCurrentFocus' | head -3 || true
             adb logcat -d -s AndroidRuntime:E | tail -15 || true
-            if ! grep -q "فيه تحديث جديد" /tmp/out/ui1.xml; then
-              echo 'dialog not on top; dismissing any ANR and re-dumping'
-              python3 /tmp/tap2.py /tmp/out/ui1.xml "^Wait$" || true
-              sleep 5
-              adb shell uiautomator dump /sdcard/ui1.xml || true
-              adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
-              grep -o 'text="[^"]*"' /tmp/out/ui1.xml | grep -v 'text=""' | head -14 || true
-            fi
             adb logcat -d -s WaeiUpd:D | grep -q "ask "
-            grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
+            test "$found" = 1
             python3 /tmp/tap.py /tmp/out/ui1.xml "دلوقتي"
             sleep 30
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee /tmp/out/focus.txt
