@@ -5,6 +5,10 @@ def keyFile = rootProject.file('keystore.properties')
 def keys = new Properties()
 if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
 
+// مفتاح التوقيع الثابت بييجي من أسرار GitHub (WAEI_KS = مسار ملف المفتاح). نفس المفتاح في كل نسخة عشان التحديث يتركّب فوق القديم من غير مسح.
+def ksPath = System.getenv('WAEI_KS')
+def verCode = (findProperty('verCode') ?: '1').toInteger()
+
 android {
     namespace 'io.github.wa3ijourney.waei'
     compileSdk 35
@@ -13,10 +17,16 @@ android {
         applicationId 'io.github.wa3ijourney.waei'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        versionCode verCode
+        versionName "1.1." + verCode
     }
     signingConfigs {
+        if (ksPath) waei {
+            storeFile file(ksPath)
+            storePassword System.getenv('WAEI_KS_PASS')
+            keyAlias 'waei'
+            keyPassword System.getenv('WAEI_KS_PASS')
+        }
         if (keyFile.exists()) release {
             storeFile rootProject.file(keys['storeFile'])
             storePassword keys['storePassword']
@@ -27,7 +37,8 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (keyFile.exists()) signingConfig signingConfigs.release
+            if (ksPath) signingConfig signingConfigs.waei
+            else if (keyFile.exists()) signingConfig signingConfigs.release
         }
     }
     compileOptions {
