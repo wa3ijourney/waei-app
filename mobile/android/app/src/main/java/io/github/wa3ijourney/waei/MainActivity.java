@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private int topInsetPx = 0;
     private long lastBack;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,6 +70,8 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         createWebView(root);
+        updater = new Updater(this);
+        updater.check(true);
     }
 
     private void pushInset() {
@@ -214,6 +217,7 @@ public class MainActivity extends Activity {
         web.resumeTimers();
         web.onResume();
         hideSystemBars();
+        if (updater != null) updater.onResume();
     }
 
     @Override
