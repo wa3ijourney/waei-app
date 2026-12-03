@@ -8,7 +8,7 @@ html = html.replace(/<meta name="viewport"[^>]*>/, () => viewport);
 // إضافة للتطبيق بس: زرار الرجوع يعرف نوافذ المول (ملف اللعبة الأصلي في web/ مبيتغيرش)
 const appJs = fs.readFileSync(path.join(root, 'mobile/app-back.js'), 'utf8');
 const end = html.lastIndexOf('</body>');
-html = end < 0 ? html + `<script>${appJs}</script>` : html.slice(0, end) + `<script>${appJs}</script>` + html.slice(end);
+if (html.includes(appJs)) { } else html = end < 0 ? html + `<script>${appJs}</script>` : html.slice(0, end) + `<script>${appJs}</script>` + html.slice(end);
 const fonts = path.join(root, 'mobile/fonts/fonts.css');
 if (fs.existsSync(fonts)) html = html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/, () => `<style>${fs.readFileSync(fonts, 'utf8')}</style>`);
 for (const dir of ['mobile/android/app/src/main/assets/www', 'mobile/ios/Waei/www']) {
