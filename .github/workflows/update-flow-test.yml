@@ -70,6 +70,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
+            (cd /tmp/feed && nohup python3 -m http.server 8080 --bind 0.0.0.0 > /tmp/feed.log 2>&1 &)
+            sleep 2
+            curl -s http://127.0.0.1:8080/latest.json || true
             adb install /tmp/out/test.apk
             adb shell appops set io.github.wa3ijourney.waei.mobile REQUEST_INSTALL_PACKAGES allow
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
@@ -77,12 +80,14 @@ jobs:
             sleep 25
             adb shell uiautomator dump /sdcard/ui0.xml
             adb shell cat /sdcard/ui0.xml > /tmp/out/ui0.xml
+            grep -o 'text="[^"]*"' /tmp/out/ui0.xml | head -12 || true
+            echo '--- feed log 0 ---'; cat /tmp/feed.log || true
             python3 /tmp/tap.py /tmp/out/ui0.xml "^Got it$" || true
             sleep 3
             adb shell uiautomator dump /sdcard/ui1.xml
             adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml
             adb exec-out screencap -p > /tmp/out/1-dialog.png
-            grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12
+            grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12 || true
             echo '--- feed requests ---'; cat /tmp/feed.log
             adb shell dumpsys window | grep -E 'mCurrentFocus|Window #' | head -8
             grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
