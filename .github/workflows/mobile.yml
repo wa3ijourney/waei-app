@@ -1,9 +1,8 @@
-# يبني تطبيق واعي على خوادم GitHub: ملف APK لأندرويد، ونسخة محاكي لـ iOS (للتأكد إن مشروع Xcode بيتبني)
+# يبني تطبيق واعي لأندرويد على خوادم GitHub، موقّع بمفتاح ثابت، وينزّله كإصدار جديد.
+# بيشتغل بالتشغيل اليدوي (Run workflow). التطبيق بيدوّر على آخر إصدار لوحده ويعرض «فيه تحديث جديد».
 name: Build mobile apps
 on:
   workflow_dispatch:
-  push:
-    paths: ['web/**', 'mobile/**', '.github/workflows/mobile.yml']
 
 permissions:
   contents: write
@@ -15,49 +14,31 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
-      - name: Copy the game into the app projects
+      - name: Copy the game into the app project
         run: node mobile/sync-www.mjs
-      - name: Bundle fonts (so the app looks the same offline)
-        run: python3 mobile/fetch_fonts.py --patch
-        continue-on-error: true
-      - name: Build APK and AAB
-        working-directory: mobile/android
+      - name: Restore the signing key
+        env:
+          KS_B64: ${{ secrets.WAEI_KS_B64 }}
         run: |
-          sh gradlew --no-daemon assembleDebug bundleRelease
-      - name: Publish debug APK and AAB as a GitHub Release
+          test -n "$KS_B64"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/waei.p12"
+          test -s "$RUNNER_TEMP/waei.p12"
+      - name: Build signed APK
+        working-directory: mobile/android
+        env:
+          WAEI_KS: ${{ runner.temp }}/waei.p12
+          WAEI_KS_PASS: ${{ secrets.WAEI_KS_PASS }}
+        run: |
+          VER=$((100 + GITHUB_RUN_NUMBER))
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+      - name: Check signature and publish a new release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p dist
-          cp mobile/android/app/build/outputs/apk/debug/*.apk dist/waei-debug.apk
-          cp mobile/android/app/build/outputs/bundle/release/*.aab dist/waei-release-unsigned.aab
-          NOTES="Debug build for testing only. waei-debug.apk installs directly on Android (allow installs from this source). waei-release-unsigned.aab is NOT signed and cannot go to Google Play as is."
-          if gh release view debug-latest >/dev/null 2>&1; then
-            gh release upload debug-latest dist/waei-debug.apk dist/waei-release-unsigned.aab --clobber
-          else
-            gh release create debug-latest dist/waei-debug.apk dist/waei-release-unsigned.aab --title "Waei Android debug build" --notes "$NOTES" --prerelease
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: waei-android
-          path: |
-            mobile/android/app/build/outputs/apk/debug/*.apk
-            mobile/android/app/build/outputs/bundle/release/*.aab
-
-  ios:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - name: Copy the game into the app projects
-        run: node mobile/sync-www.mjs
-      - name: Bundle fonts
-        run: python3 mobile/fetch_fonts.py --patch
-        continue-on-error: true
-      - name: Compile for the iOS Simulator (no Apple account needed)
-        run: |
-          xcodebuild -project mobile/ios/Waei.xcodeproj -scheme Waei -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/waei-ios-simulator.zip" Waei.app
-      - uses: actions/upload-artifact@v4
-        with: { name: waei-ios-simulator, path: waei-ios-simulator.zip }
+          cp mobile/android/app/build/outputs/apk/release/*.apk dist/waei.apk
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          "$AS" verify --print-certs dist/waei.apk | head -5
+          md5sum dist/waei.apk
+          gh release create "android-build-$VER" dist/waei.apk --title "Waei Android $VER" --notes "versionCode: $VER" --latest
