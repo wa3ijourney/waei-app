@@ -112,18 +112,7 @@ jobs:
           disable-animations: true
           script: |
             adb install out/low.apk
-            found=0
-            for i in 1 2 3 4; do
-              adb shell am force-stop io.github.wa3ijourney.waei.mobile
-              adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
-              sleep 30
-              adb shell uiautomator dump /sdcard/ui.xml
-              adb shell cat /sdcard/ui.xml > out/ui.xml
-              if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi
-              echo "attempt $i: no dialog yet"
-            done
-            adb exec-out screencap -p > out/update-dialog.png
-            test "$found" = 1
+            found=0; for i in 1 2 3 4; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 30; adb shell uiautomator dump /sdcard/ui.xml; adb shell cat /sdcard/ui.xml > out/ui.xml; if grep -q "فيه تحديث جديد" out/ui.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; done; adb exec-out screencap -p > out/update-dialog.png; test "$found" = 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
