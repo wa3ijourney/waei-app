@@ -58,6 +58,7 @@ jobs:
                   sys.exit(0)
           print('no clickable node for',sys.argv[2]); sys.exit(1)
           PY
+          sed "s/ and n.get('clickable')=='true'//" /tmp/tap.py > /tmp/tap2.py
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -104,9 +105,18 @@ jobs:
             adb shell cat /sdcard/ui2.xml > /tmp/out/ui2.xml
             adb exec-out screencap -p > /tmp/out/2-installer.png
             grep -o 'text="[^"]*"' /tmp/out/ui2.xml | head -12
-            grep -qi "installer" /tmp/out/focus.txt
-            python3 /tmp/tap.py /tmp/out/ui2.xml "^(Update|Install)$"
+            echo '--- settings screen reached (expected: install-unknown-apps) ---'; cat /tmp/out/focus.txt
+            python3 /tmp/tap2.py /tmp/out/ui2.xml "Allow from this source" || true
+            sleep 3
+            adb shell input keyevent 4
             sleep 20
+            adb shell dumpsys window | grep mCurrentFocus | tee /tmp/out/focus2.txt || true
+            adb shell uiautomator dump /sdcard/ui3.xml || true
+            adb shell cat /sdcard/ui3.xml > /tmp/out/ui3.xml || true
+            adb exec-out screencap -p > /tmp/out/3-installer.png || true
+            echo '--- ui3 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui3.xml | grep -v 'text=""' | head -14 || true
+            python3 /tmp/tap2.py /tmp/out/ui3.xml "^(Update|Install)$" || true
+            sleep 30
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode | tee /tmp/out/ver.txt
             grep -q "versionCode=105" /tmp/out/ver.txt
       - uses: actions/upload-artifact@v4
