@@ -81,7 +81,7 @@ jobs:
             adb shell appops set io.github.wa3ijourney.waei.mobile REQUEST_INSTALL_PACKAGES allow
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
             adb shell settings put secure immersive_mode_confirmations confirmed || true
-            found=0; for i in 1 2 3; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 25; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; python3 /tmp/tap.py /tmp/out/ui1.xml "^Got it$" || true; python3 /tmp/tap2.py /tmp/out/ui1.xml "^Wait$" || true; sleep 3; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; if grep -q "فيه تحديث جديد" /tmp/out/ui1.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; adb logcat -d -s WaeiUpd:D | tail -4; done
+            found=0; for i in 1 2 3; do adb shell am force-stop io.github.wa3ijourney.waei.mobile; adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity; sleep 25; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; python3 /tmp/tap.py /tmp/out/ui1.xml "^Got it$" || true; python3 /tmp/tap2.py /tmp/out/ui1.xml "^Wait$" || true; sleep 3; adb shell uiautomator dump /sdcard/ui1.xml || true; adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true; if grep -q "فيه تحديث جديد" /tmp/out/ui1.xml; then found=1; break; fi; echo "attempt $i: no dialog yet"; adb logcat -d -s WaeiUpd:D | tail -4; done; echo $found > /tmp/out/found.txt
             adb exec-out screencap -p > /tmp/out/1-dialog.png || true
             echo '--- ui1 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui1.xml | grep -v 'text=""' | head -14 || true
             echo '--- feed requests ---'; grep GET /tmp/feed.log || true
@@ -89,7 +89,7 @@ jobs:
             adb shell dumpsys window | grep -E 'mCurrentFocus' | head -3 || true
             adb logcat -d -s AndroidRuntime:E | tail -15 || true
             adb logcat -d -s WaeiUpd:D | grep -q "ask "
-            test "$found" = 1
+            test "$(cat /tmp/out/found.txt)" = 1
             python3 /tmp/tap.py /tmp/out/ui1.xml "دلوقتي"
             sleep 30
             adb shell dumpsys window | grep -E "mCurrentFocus" | tee /tmp/out/focus.txt
