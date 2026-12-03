@@ -75,10 +75,16 @@ jobs:
             adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
             adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
             sleep 25
+            adb shell uiautomator dump /sdcard/ui0.xml
+            adb shell cat /sdcard/ui0.xml > /tmp/out/ui0.xml
+            python3 /tmp/tap.py /tmp/out/ui0.xml "^Got it$" || true
+            sleep 3
             adb shell uiautomator dump /sdcard/ui1.xml
             adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml
             adb exec-out screencap -p > /tmp/out/1-dialog.png
             grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12
+            echo '--- feed requests ---'; cat /tmp/feed.log
+            adb shell dumpsys window | grep -E 'mCurrentFocus|Window #' | head -8
             grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
             python3 /tmp/tap.py /tmp/out/ui1.xml "دلوقتي"
             sleep 30
