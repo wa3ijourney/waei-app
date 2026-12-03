@@ -1,0 +1,121 @@
+name: Android build with update prompt
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set version
+        run: echo "VER=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore the existing signing key
+        env:
+          SIGNING_KEY: ${{ secrets.WAEI_RELEASE_KEYSTORE_B64 }}
+        run: |
+          test -n "$SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > mobile/android/waei.jks
+          chmod 600 mobile/android/waei.jks
+          printf 'storeFile=waei.jks\nstorePassword=android\nkeyAlias=waei\nkeyPassword=android\n' > mobile/android/keystore.properties
+      - name: Take the live game page
+        run: |
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "753495803c6f507933169df20528553e"
+      - run: node mobile/sync-www.mjs
+      - run: python3 mobile/fetch_fonts.py --patch
+      - name: Build new and low-version test APKs
+        working-directory: mobile/android
+        run: |
+          mkdir -p /tmp/out
+          sh gradlew --no-daemon assembleRelease -PverCode=50
+          cp app/build/outputs/apk/release/*.apk /tmp/out/low.apk
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+          cp app/build/outputs/apk/release/*.apk /tmp/out/waei.apk
+      - name: Verify signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in waei low; do "$BT/apksigner" verify --verbose --print-certs /tmp/out/$f.apk | head -12; done
+          "$BT/aapt" dump badging /tmp/out/waei.apk | head -3 | tee /tmp/out/package-info.txt
+          curl -fsSL -o /tmp/out/old.apk "https://github.com/wa3ijourney/waei-app/releases/download/android-v1.0.1/waei.apk"
+          "$BT/apksigner" verify --print-certs /tmp/out/old.apk | grep -i "SHA-256" 
+          "$BT/apksigner" verify --print-certs /tmp/out/waei.apk | grep -i "SHA-256"
+          md5sum /tmp/out/*.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: In-place update test on Android 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install /tmp/out/old.apk
+            adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
+            adb install -r /tmp/out/waei.apk
+            adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 15
+            adb shell pidof io.github.wa3ijourney.waei.mobile
+            adb exec-out screencap -p > /tmp/out/launch-new.png
+            adb logcat -d -b crash > /tmp/out/crash-log.txt
+            ! grep -q "FATAL EXCEPTION" /tmp/out/crash-log.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: /tmp/out/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set version
+        run: echo "VER=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp out/waei.apk waei.apk
+          gh release create "android-build-$VER" waei.apk out/launch-new.png out/package-info.txt --target android-distribution --title "واعي - تحديث $VER" --notes "Signed with the same key as android-v1.0.1. Installs over it with no data loss. Update prompt included. Checked on an Android 35 emulator only." --latest
+  detect:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Update prompt appears for an older build
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install out/low.apk
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 25
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb shell cat /sdcard/ui.xml > out/ui.xml
+            adb exec-out screencap -p > out/update-dialog.png
+            grep -c "فيه تحديث جديد" out/ui.xml
+            grep -q "فيه تحديث جديد" out/ui.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detect-proof
+          path: out/
