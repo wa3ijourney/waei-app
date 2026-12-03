@@ -70,7 +70,6 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            (cd /tmp/feed && nohup python3 -m http.server 8080 --bind 0.0.0.0 > /tmp/feed.log 2>&1 &)
             sleep 2
             curl -s http://127.0.0.1:8080/latest.json || true
             adb install /tmp/out/test.apk
@@ -84,12 +83,14 @@ jobs:
             echo '--- feed log 0 ---'; cat /tmp/feed.log || true
             python3 /tmp/tap.py /tmp/out/ui0.xml "^Got it$" || true
             sleep 3
-            adb shell uiautomator dump /sdcard/ui1.xml
-            adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml
-            adb exec-out screencap -p > /tmp/out/1-dialog.png
-            grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12 || true
-            echo '--- feed requests ---'; cat /tmp/feed.log
-            adb shell dumpsys window | grep -E 'mCurrentFocus|Window #' | head -8
+            adb devices || true
+            adb shell uiautomator dump /sdcard/ui1.xml || true
+            adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
+            adb exec-out screencap -p > /tmp/out/1-dialog.png || true
+            echo '--- ui1 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12 || true
+            echo '--- feed requests ---'; grep GET /tmp/feed.log || true
+            adb shell dumpsys window | grep -E 'mCurrentFocus' | head -3 || true
+            adb logcat -d -s AndroidRuntime:E | tail -15 || true
             grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
             python3 /tmp/tap.py /tmp/out/ui1.xml "دلوقتي"
             sleep 30
