@@ -23,7 +23,7 @@ jobs:
       - name: Take the live game page
         run: |
           curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
-          test "$(md5sum web/index.html | cut -d' ' -f1)" = "753495803c6f507933169df20528553e"
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "fad2cf4a2e0ec90456f13467955e8302"
       - run: node mobile/sync-www.mjs
       - run: python3 mobile/fetch_fonts.py --patch
       - name: Build new and low-version test APKs
@@ -72,7 +72,6 @@ jobs:
           name: apks
           path: /tmp/out/
   publish:
-    if: false
     needs: build
     runs-on: ubuntu-latest
     steps:
