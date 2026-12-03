@@ -14,6 +14,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - name: Take the live game page
+        run: |
+          mkdir -p web
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/game.html
+          md5sum web/game.html
+          test "$(stat -c%s web/game.html)" -gt 4000000
+          grep -q "wa3i-an module" web/game.html
+          ! grep -q "فطير" web/game.html
       - name: Copy the game into the app project
         run: node mobile/sync-www.mjs
       - name: Restore the signing key
