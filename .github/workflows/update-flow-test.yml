@@ -21,7 +21,7 @@ jobs:
       - name: Take the live game page
         run: |
           curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
-          test "$(md5sum web/index.html | cut -d' ' -f1)" = "753495803c6f507933169df20528553e"
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "fad2cf4a2e0ec90456f13467955e8302"
       - run: node mobile/sync-www.mjs
       - run: python3 mobile/fetch_fonts.py --patch
       - name: Build the update APK, then a test copy that reads a local feed
@@ -33,9 +33,10 @@ jobs:
           J=app/src/main/java/io/github/wa3ijourney/waei/Updater.java
           sed -i 's#https://api.github.com/repos/wa3ijourney/waei-app/releases/latest#http://10.0.2.2:8080/latest.json#; s#url.startsWith("https://")#url.startsWith("http")#' $J
           grep -n "10.0.2.2\|startsWith(\"http\")" $J
-          sed -i 's#private void ask(String url, long code) {#private void ask(String url, long code) { android.util.Log.d("WaeiUpd","ask "+code);#; s#String body = readAll(c.getInputStream());#String body = readAll(c.getInputStream()); android.util.Log.d("WaeiUpd","feed ok");#' $J
+          sed -i 's#private void ask(String url, long code) {#private void ask(String url, long code) { android.util.Log.d("WaeiUpd","ask "+code);#; s#String body = readAll(c.getInputStream());#String body = readAll(c.getInputStream()); android.util.Log.d("WaeiUpd","feed ok");#; s#checking = true;#checking = true; android.util.Log.d("WaeiUpd","check start");#; s#} catch (Exception ignored) {#} catch (Exception e) { android.util.Log.d("WaeiUpd","err "+e);#' $J
           grep -n 'WaeiUpd' $J
           sed -i 's#<application#<application android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
+          grep -n 'usesCleartextTraffic' app/src/main/AndroidManifest.xml
           sh gradlew --no-daemon assembleRelease -PverCode=50
           cp app/build/outputs/apk/release/*.apk /tmp/out/test.apk
           md5sum /tmp/out/*.apk
@@ -91,10 +92,13 @@ jobs:
             adb shell uiautomator dump /sdcard/ui1.xml || true
             adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
             adb exec-out screencap -p > /tmp/out/1-dialog.png || true
-            echo '--- WaeiUpd log ---'; adb logcat -d -s WaeiUpd | tail -8 || true
+            echo '--- WaeiUpd log ---'; adb logcat -d -s WaeiUpd:D || true
+            echo '--- proxy ---'; adb shell settings get global http_proxy || true
+            echo '--- connectivity ---'; adb shell dumpsys connectivity | grep -iE 'Active default|NetworkAgentInfo|Validated|state:' | head -12 || true
             adb shell dumpsys window windows | grep -E 'Window #' | head -8 || true
             echo '--- ui1 texts ---'; grep -o 'text="[^"]*"' /tmp/out/ui1.xml | head -12 || true
             echo '--- feed requests ---'; grep GET /tmp/feed.log || true
+            echo '--- WaeiUpd final ---'; adb logcat -d -s WaeiUpd:D || true
             adb shell dumpsys window | grep -E 'mCurrentFocus' | head -3 || true
             adb logcat -d -s AndroidRuntime:E | tail -15 || true
             grep -q "فيه تحديث جديد" /tmp/out/ui1.xml
