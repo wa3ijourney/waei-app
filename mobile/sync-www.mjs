@@ -1,7 +1,7 @@
 // ينسخ web/index.html (نسخة اللعبة المنشورة) لمشروعي أندرويد وiOS. لو عدّلت اللعبة: حط الملف الجديد مكانه وشغّل: node mobile/sync-www.mjs
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-let html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+let html = fs.readFileSync(path.join(root, 'web/game-1743.html'), 'utf8');
 const viewport = '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">';
 if (!/<meta name="viewport"[^>]*>/.test(html)) throw new Error('viewport meta not found');
 html = html.replace(/<meta name="viewport"[^>]*>/, () => viewport);
