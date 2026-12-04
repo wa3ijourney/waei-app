@@ -1,6 +1,9 @@
 name: Release build 107 (go8 + updater retry)
 on:
   workflow_dispatch:
+  push:
+    branches: ['android-distribution']
+    paths: ['.github/workflows/release-107.yml']
 permissions:
   contents: write
 env:
