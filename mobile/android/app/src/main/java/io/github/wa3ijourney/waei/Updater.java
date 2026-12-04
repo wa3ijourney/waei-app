@@ -112,38 +112,60 @@ class Updater {
         pd.setCancelable(false);
         pd.show();
         new Thread(() -> {
-            File out = null;
-            try {
-                File dir = new File(act.getCacheDir(), "updates");
-                dir.mkdirs();
-                File[] old = dir.listFiles();
-                if (old != null) for (File o : old) o.delete();
-                out = new File(dir, "waei-" + code + ".apk");
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(30000);
-                c.setInstanceFollowRedirects(true);
-                if (c.getResponseCode() != 200) throw new Exception("http " + c.getResponseCode());
-                try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out)) {
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            File dir = new File(act.getCacheDir(), "updates");
+            dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File o : old) o.delete();
+            File out = new File(dir, "waei-" + code + ".apk");
+            String why = "";
+            boolean ok = false;
+            for (int attempt = 1; attempt <= 4 && !ok; attempt++) {
+                HttpURLConnection c = null;
+                try {
+                    long have = out.exists() ? out.length() : 0;
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(45000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", "WaeiApp");
+                    c.setRequestProperty("Accept-Encoding", "identity");
+                    if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                    int rc = c.getResponseCode();
+                    if (rc != 200 && rc != 206) throw new Exception("http " + rc);
+                    boolean append = rc == 206 && have > 0;
+                    try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out, append)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    }
+                    if (out.length() < 1_000_000) throw new Exception("short file " + out.length());
+                    ok = true;
+                } catch (Exception e) {
+                    why = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                    if (why.length() > 80) why = why.substring(0, 80);
+                    try { Thread.sleep(1500L * attempt); } catch (InterruptedException ignored) {}
+                } finally {
+                    if (c != null) c.disconnect();
                 }
-                if (out.length() < 1_000_000) throw new Exception("short file");
-                final File done = out;
-                act.runOnUiThread(() -> {
-                    pd.dismiss();
-                    downloading = false;
-                    install(done);
-                });
-            } catch (Exception e) {
-                if (out != null) out.delete();
-                act.runOnUiThread(() -> {
-                    pd.dismiss();
-                    downloading = false;
-                    Toast.makeText(act, "التحديث ماتحملش. جرّبي تاني بعد شوية.", Toast.LENGTH_LONG).show();
-                });
             }
+            final boolean good = ok;
+            final String reason = why;
+            act.runOnUiThread(() -> {
+                pd.dismiss();
+                downloading = false;
+                if (good) { install(out); return; }
+                out.delete();
+                if (act.isFinishing()) return;
+                new AlertDialog.Builder(act)
+                        .setTitle("التحديث ماتحملش")
+                        .setMessage("النت مقطّع أو بطيء. جرّبي تاني، أو نزّليه من المتصفح وركّبيه. (" + reason + ")")
+                        .setPositiveButton("جرّبي تاني", (d, w) -> download(url, code))
+                        .setNeutralButton("نزّليه من المتصفح", (d, w) -> {
+                            try { act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+                        })
+                        .setNegativeButton("بعدين", null)
+                        .show();
+            });
         }).start();
     }
 
