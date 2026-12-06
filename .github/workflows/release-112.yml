@@ -1,0 +1,55 @@
+# يبني تطبيق واعي لأندرويد على خوادم GitHub، موقّع بمفتاح ثابت، وينزّله كإصدار جديد.
+# بيشتغل بالتشغيل اليدوي (Run workflow). التطبيق بيدوّر على آخر إصدار لوحده ويعرض «فيه تحديث جديد».
+name: Release build 112 (go21 + 25-coin start)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/release-112.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Take the live game page
+        run: |
+          mkdir -p web
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/game.html
+          md5sum web/game.html
+          test "$(md5sum web/game.html | cut -d' ' -f1)" = "9faa241604c2b308a906e2aee3fd5927"
+          test "$(stat -c%s web/game.html)" -gt 4000000
+          grep -q "wa3i-an module" web/game.html
+          ! grep -q "فطير" web/game.html
+      - name: Copy the game into the app project
+        run: node mobile/sync-www.mjs
+      - name: Restore the signing key
+        env:
+          KS_B64: ${{ secrets.WAEI_KS_B64 }}
+        run: |
+          test -n "$KS_B64"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/waei.p12"
+          test -s "$RUNNER_TEMP/waei.p12"
+      - name: Build signed APK
+        working-directory: mobile/android
+        env:
+          WAEI_KS: ${{ runner.temp }}/waei.p12
+          WAEI_KS_PASS: ${{ secrets.WAEI_KS_PASS }}
+        run: |
+          VER=112
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+      - name: Check signature and publish a new release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/release/*.apk dist/waei.apk
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          "$AS" verify --print-certs dist/waei.apk | head -5
+          md5sum dist/waei.apk
+          gh release create "android-build-$VER" dist/waei.apk --title "Waei Android $VER" --notes "versionCode: 112. go21 content + 25-coin new-save start. Signed with the same key as the previous builds." --latest
