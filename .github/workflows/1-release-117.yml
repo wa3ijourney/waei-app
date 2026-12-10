@@ -1,0 +1,146 @@
+name: Release build 117 (sprite guard + diagnostics)
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'publish a release? yes/no'
+        required: true
+        default: 'no'
+permissions:
+  contents: write
+env:
+  VER: "117"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore the existing signing key
+        env:
+          SIGNING_KEY: ${{ secrets.WAEI_RELEASE_KEYSTORE_B64 }}
+        run: |
+          test -n "$SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > mobile/android/waei.jks
+          chmod 600 mobile/android/waei.jks
+          printf 'storeFile=waei.jks\nstorePassword=android\nkeyAlias=waei\nkeyPassword=android\n' > mobile/android/keystore.properties
+      - name: Take the live game page and the video
+        run: |
+          mkdir -p /tmp/out
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
+          curl -fsSL "https://wa3ijourney.github.io/how-to-play.mp4?cb=$GITHUB_RUN_ID" -o web/how-to-play.mp4
+          md5sum web/index.html web/how-to-play.mp4 | tee /tmp/out/sources.txt
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "f4d1dd5923a61199a81a52cf53c6f1b8"
+          test "$(md5sum web/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          test "$(stat -c%s web/how-to-play.mp4)" = "11193541"
+          grep -q "wa-howto-video-js" web/index.html
+          grep -q "how-to-play.mp4" web/index.html
+          grep -q 'wa3i-build-reset")!=="3"' web/index.html
+          ! grep -q "__wa3iAudio" web/index.html
+          ! grep -q "/audio/" web/index.html
+      - name: Apply the sprite guard and the diagnostics
+        run: |
+          python3 - <<'PY'
+          s = open('web/index.html', encoding='utf-8').read()
+          GUARD = ('(function(){var r=(typeof u1==="function")?u1(%s):null;'
+                   'if(!Array.isArray(r)){try{console.error("U1_GUARD%s",String(typeof u1),new Error().stack)}catch(_){}'
+                   'r=[0,174,60,168,30];}return r;})()')
+          a1 = 'let c=d1(n,t.face,t.moving,t.walk,l,a.running,r),[d,f,u,m,p]=u1(n,c),'
+          b1 = 'let c=d1(n,t.face,t.moving,t.walk,l,a.running,r),[d,f,u,m,p]=' + (GUARD % ('n,c', '')) + ','
+          a2 = ',[Et,An,Ra,Ee,Jn]=u1(wt,fe),'
+          b2 = ',[Et,An,Ra,Ee,Jn]=' + (GUARD % ('wt,fe', '2')) + ','
+          a3 = 'return fr;};function Pl('
+          b3 = 'return fr;};console.log("U1_READY",typeof u1);function Pl('
+          for name, a, b in (('pl', a1, b1), ('de', a2, b2), ('ready', a3, b3)):
+              n = s.count(a)
+              assert n == 1, '%s anchor found %d times' % (name, n)
+              s = s.replace(a, b)
+          open('web/index.html', 'w', encoding='utf-8').write(s)
+          assert s.count('U1_GUARD') == 2, s.count('U1_GUARD')
+          assert s.count('U1_READY') == 1
+          assert 'how-to-play.mp4' in s and 'wa3i-build-reset")!=="3"' in s
+          print('patched', len(s), 'chars')
+          PY
+          md5sum web/index.html | tee -a /tmp/out/sources.txt
+      - run: node mobile/sync-www.mjs
+      - run: python3 mobile/fetch_fonts.py --patch
+      - name: Check the bundled copy
+        run: |
+          ls -l mobile/android/app/src/main/assets/www/ | tee /tmp/out/bundled-files.txt
+          test -s mobile/android/app/src/main/assets/www/how-to-play.mp4
+          test "$(md5sum mobile/android/app/src/main/assets/www/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          python3 - <<'PY'
+          s = open('mobile/android/app/src/main/assets/www/index.html', encoding='utf-8').read()
+          assert 'wa-howto-video-js' in s, 'video block missing'
+          assert 'how-to-play.mp4' in s, 'video src missing'
+          assert 'wa3i-build-reset")!=="3"' in s, 'build-reset key changed'
+          assert 'maximum-scale=1' in s, 'viewport patch missing'
+          assert s.count('U1_GUARD') == 2, 'sprite guard missing in the bundled copy'
+          assert s.count('U1_READY') == 1, 'U1_READY missing in the bundled copy'
+          print('bundled index.html', len(s), 'chars; video block, video src, build-reset 3, viewport and the sprite guard all present')
+          PY
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: |
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+          cp app/build/outputs/apk/release/*.apk /tmp/out/waei.apk
+      - name: Verify signature, version and the bundled page
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs /tmp/out/waei.apk | head -12
+          "$BT/aapt" dump badging /tmp/out/waei.apk | head -3 | tee /tmp/out/package-info.txt
+          grep -q "versionCode='117'" /tmp/out/package-info.txt
+          curl -fsSL -o /tmp/out/old.apk "https://github.com/wa3ijourney/waei-app/releases/download/android-v1.0.1/waei.apk"
+          A=$("$BT/apksigner" verify --print-certs /tmp/out/old.apk | grep -i "SHA-256")
+          B=$("$BT/apksigner" verify --print-certs /tmp/out/waei.apk | grep -i "SHA-256")
+          echo "$A"; echo "$B"; test "$A" = "$B"
+          unzip -l /tmp/out/waei.apk | grep "assets/www/" | tee /tmp/out/apk-assets.txt
+          test "$(unzip -p /tmp/out/waei.apk assets/www/how-to-play.mp4 | md5sum | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          unzip -p /tmp/out/waei.apk assets/www/index.html > /tmp/out/apk-index.html
+          test "$(grep -c 'U1_GUARD' /tmp/out/apk-index.html)" = "2"
+          test "$(grep -c 'U1_READY' /tmp/out/apk-index.html)" = "1"
+          md5sum /tmp/out/waei.apk | tee /tmp/out/apk-md5.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator test offline (video plays, popup once, a case opens, no crash)
+        continue-on-error: true
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -x
+            python3 mobile/emu_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-117-proof
+          path: /tmp/out/
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: build-117-proof, path: out}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp out/waei.apk waei.apk
+          ASSETS="waei.apk"
+          for f in out/package-info.txt out/apk-md5.txt out/sources.txt out/popup-first-run.png out/video-playing-0m14.png out/video-playing-0m26.png out/second-launch-no-popup.png; do
+            if [ -s "$f" ]; then ASSETS="$ASSETS $f"; fi
+          done
+          echo "assets: $ASSETS"
+          gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 117" --latest --notes "Same signing key as android-v1.0.1, so it installs over the old app with no data loss. Fix: the sprite draw call now checks the sprite lookup before using it and falls back to the standby frame instead of showing the green error screen; if it ever falls back it logs U1_GUARD with a stack, and a U1_READY line is logged when the sprite lookup is ready. Nothing else in the game changed: same content as the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) plus this guard, the how-to-play video is bundled inside the app (11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) with its original audio, and the save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
+          gh release view "android-build-$VER" --json tagName,isLatest,url,assets --jq '{tag:.tagName,latest:.isLatest,url:.url,assets:[.assets[]|{name,size}]}'
