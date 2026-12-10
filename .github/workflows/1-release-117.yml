@@ -132,4 +132,4 @@ jobs:
           done
           echo "assets: $ASSETS"
           gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 117" --latest --notes "Same signing key as android-v1.0.1, so it installs over the old app with no data loss. Fix: the sprite draw call now checks the sprite lookup before using it and falls back to the standby frame instead of showing the green error screen; if it ever falls back it writes U1_GUARD with a stack to the console, and there are no log lines otherwise. Nothing else in the game changed: the same page that is live now (md5 556667a32020e92bbafea5650bd3528a, guard included), the how-to-play video is bundled inside the app (11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) with its original audio, and the save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
-          gh release view "android-build-$VER" --json tagName,isLatest,url,assets --jq '{tag:.tagName,latest:.isLatest,url:.url,assets:[.assets[]|{name,size}]}'
+          gh release view "android-build-$VER" --json tagName,url,assets --jq '{tag:.tagName,url:.url,assets:[.assets[]|{name,size}]}'
