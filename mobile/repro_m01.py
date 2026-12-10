@@ -44,10 +44,21 @@ def shot(name):
 
 
 def dump(name):
-    adb('shell', 'uiautomator', 'dump', '--compressed', '/sdcard/ui.xml')
-    xml = adb('shell', 'cat', '/sdcard/ui.xml').stdout
-    with open(os.path.join(OUT, 'ui-' + name + '.xml'), 'w', encoding='utf-8') as fh:
-        fh.write(xml)
+    for attempt in range(2):
+        adb('shell', 'uiautomator', 'dump', '--compressed', '/sdcard/ui.xml')
+        xml = adb('shell', 'cat', '/sdcard/ui.xml').stdout
+        with open(os.path.join(OUT, 'ui-' + name + '.xml'), 'w', encoding='utf-8') as fh:
+            fh.write(xml)
+        if "isn't responding" in xml or 'Wait' in xml:
+            for n in nodes(xml):
+                if (n['text'] or '') == 'Wait':
+                    adb('shell', 'input', 'tap', str(n['cx']), str(n['cy']), timeout=30)
+                    time.sleep(3)
+                    break
+            else:
+                break
+            continue
+        break
     return xml
 
 
