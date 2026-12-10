@@ -87,79 +87,7 @@ jobs:
           disable-animations: true
           script: |
             set -x
-            adb shell wm size > /tmp/out/device.txt
-            adb shell wm density >> /tmp/out/device.txt
-            adb install -r /tmp/out/waei.apk
-            adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep -m1 versionCode | tee -a /tmp/out/device.txt
-            adb logcat -c || true
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb shell settings put global airplane_mode_on 1
-            sleep 3
-            adb shell settings get global airplane_mode_on
-            adb shell ping -c 1 -W 2 api.github.com || echo "NO NETWORK (expected)"
-            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
-            sleep 18
-            adb exec-out screencap -p > /tmp/out/01-first-run-video.png
-            adb shell uiautomator dump /sdcard/ui1.xml || true
-            adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
-            adb shell input tap 926 627
-            sleep 3
-            adb exec-out screencap -p > /tmp/out/02-cling-gone.png
-            adb shell input tap 540 1160
-            sleep 3
-            adb exec-out screencap -p > /tmp/out/03-video-a.png
-            sleep 3
-            adb exec-out screencap -p > /tmp/out/04-video-b.png
-            sleep 3
-            adb exec-out screencap -p > /tmp/out/05-video-c.png
-            adb shell input tap 87 1015
-            sleep 3
-            adb exec-out screencap -p > /tmp/out/06-after-close.png
-            adb shell uiautomator dump /sdcard/ui2.xml || true
-            adb shell cat /sdcard/ui2.xml > /tmp/out/ui2.xml || true
-            adb shell input tap 540 1400
-            sleep 4
-            adb exec-out screencap -p > /tmp/out/07-tap-a.png
-            adb shell input tap 540 1750
-            sleep 4
-            adb exec-out screencap -p > /tmp/out/08-tap-b.png
-            adb shell uiautomator dump /sdcard/ui3.xml || true
-            adb shell cat /sdcard/ui3.xml > /tmp/out/ui3.xml || true
-            adb shell am force-stop io.github.wa3ijourney.waei.mobile
-            sleep 2
-            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
-            sleep 16
-            adb exec-out screencap -p > /tmp/out/09-second-launch.png
-            adb logcat -d -b crash > /tmp/out/crash-log.txt || true
-            adb logcat -d > /tmp/out/logcat.txt || true
-            ! grep -q "FATAL EXCEPTION" /tmp/out/crash-log.txt
-      - name: Measure the video frames
-        if: always()
-        run: |
-          python3 -m pip install --quiet pillow
-          python3 - <<'PY'
-          from PIL import Image, ImageChops
-          import os
-          def load(p):
-              return Image.open(p).convert('RGB') if os.path.exists(p) else None
-          a = load('/tmp/out/03-video-a.png'); b = load('/tmp/out/05-video-c.png'); pop = load('/tmp/out/01-first-run-video.png')
-          if not (a and b and pop):
-              print('MISSING screenshots'); raise SystemExit(0)
-          w, h = a.size
-          box = (int(w*0.10), int(h*0.20), int(w*0.90), int(h*0.80))
-          diff = ImageChops.difference(a.crop(box), b.crop(box))
-          stat = diff.convert('L').getextrema()
-          changed = sum(1 for px in diff.convert('L').getdata() if px > 12)
-          total = diff.size[0]*diff.size[1]
-          print('size', a.size, 'video-region changed pixels', changed, 'of', total, 'max', stat[1])
-          pop.point(lambda v: v).save('/tmp/out/01-first-run-popup-small.png')
-          print('PLAYBACK_PROOF', 'yes' if changed > total*0.02 else 'no')
-          import hashlib
-          for f in ['01-first-run-video','02-cling-gone','03-video-a','04-video-b','05-video-c','06-after-close','07-tap-a','08-tap-b','09-second-launch']:
-              p = '/tmp/out/%s.png' % f
-              print(f, hashlib.md5(open(p,'rb').read()).hexdigest() if os.path.exists(p) else 'MISSING')
-          PY
+            python3 mobile/emu_test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -178,4 +106,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp out/waei.apk waei.apk
-          gh release create "android-build-$VER" waei.apk out/01-first-run-video.png out/03-video-a.png out/05-video-c.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
+          gh release create "android-build-$VER" waei.apk out/01-first-run.png out/02-playing.png out/06-case.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
