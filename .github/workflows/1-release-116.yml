@@ -103,29 +103,27 @@ jobs:
             adb exec-out screencap -p > /tmp/out/01-first-run-video.png
             adb shell uiautomator dump /sdcard/ui1.xml || true
             adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
-            adb shell input tap 540 1150
-            sleep 2
-            adb shell input tap 540 1150
-            sleep 2
-            adb exec-out screencap -p > /tmp/out/02-video-a.png
+            adb shell input tap 926 627
             sleep 3
-            adb exec-out screencap -p > /tmp/out/03-video-b.png
+            adb exec-out screencap -p > /tmp/out/02-cling-gone.png
+            adb shell input tap 540 1160
             sleep 3
-            adb exec-out screencap -p > /tmp/out/04-video-c.png
-            adb shell input tap 81 349
+            adb exec-out screencap -p > /tmp/out/03-video-a.png
             sleep 3
-            adb exec-out screencap -p > /tmp/out/05-after-close.png
+            adb exec-out screencap -p > /tmp/out/04-video-b.png
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/05-video-c.png
+            adb shell input tap 87 1015
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/06-after-close.png
             adb shell uiautomator dump /sdcard/ui2.xml || true
             adb shell cat /sdcard/ui2.xml > /tmp/out/ui2.xml || true
             adb shell input tap 540 1400
             sleep 4
-            adb exec-out screencap -p > /tmp/out/06-tap-a.png
+            adb exec-out screencap -p > /tmp/out/07-tap-a.png
             adb shell input tap 540 1750
             sleep 4
-            adb exec-out screencap -p > /tmp/out/07-tap-b.png
-            adb shell input tap 540 2050
-            sleep 4
-            adb exec-out screencap -p > /tmp/out/08-tap-c.png
+            adb exec-out screencap -p > /tmp/out/08-tap-b.png
             adb shell uiautomator dump /sdcard/ui3.xml || true
             adb shell cat /sdcard/ui3.xml > /tmp/out/ui3.xml || true
             adb shell am force-stop io.github.wa3ijourney.waei.mobile
@@ -145,7 +143,7 @@ jobs:
           import os
           def load(p):
               return Image.open(p).convert('RGB') if os.path.exists(p) else None
-          a = load('/tmp/out/02-video-a.png'); b = load('/tmp/out/04-video-c.png'); pop = load('/tmp/out/01-first-run-video.png')
+          a = load('/tmp/out/03-video-a.png'); b = load('/tmp/out/05-video-c.png'); pop = load('/tmp/out/01-first-run-video.png')
           if not (a and b and pop):
               print('MISSING screenshots'); raise SystemExit(0)
           w, h = a.size
@@ -158,7 +156,7 @@ jobs:
           pop.point(lambda v: v).save('/tmp/out/01-first-run-popup-small.png')
           print('PLAYBACK_PROOF', 'yes' if changed > total*0.02 else 'no')
           import hashlib
-          for f in ['01-first-run-video','02-video-a','03-video-b','04-video-c','05-after-close','06-tap-a','07-tap-b','08-tap-c','09-second-launch']:
+          for f in ['01-first-run-video','02-cling-gone','03-video-a','04-video-b','05-video-c','06-after-close','07-tap-a','08-tap-b','09-second-launch']:
               p = '/tmp/out/%s.png' % f
               print(f, hashlib.md5(open(p,'rb').read()).hexdigest() if os.path.exists(p) else 'MISSING')
           PY
@@ -180,4 +178,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp out/waei.apk waei.apk
-          gh release create "android-build-$VER" waei.apk out/01-first-run-video.png out/02-video-a.png out/04-video-c.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
+          gh release create "android-build-$VER" waei.apk out/01-first-run-video.png out/03-video-a.png out/05-video-c.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
