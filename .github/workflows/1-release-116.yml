@@ -77,7 +77,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulator test offline (popup once, video plays, a case opens, no crash)
+      - name: Emulator test offline (video plays, popup once, a case opens, no crash)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -87,50 +87,51 @@ jobs:
           disable-animations: true
           script: |
             set -x
-            PKG=io.github.wa3ijourney.waei.mobile
-            ACT=$PKG/io.github.wa3ijourney.waei.MainActivity
-            adb shell wm size > /tmp/out/device.txt; adb shell wm density >> /tmp/out/device.txt
-            adb install /tmp/out/waei.apk
-            adb shell dumpsys package $PKG | grep versionCode | tee -a /tmp/out/device.txt
+            adb shell wm size > /tmp/out/device.txt
+            adb shell wm density >> /tmp/out/device.txt
+            adb install -r /tmp/out/waei.apk
+            adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep -m1 versionCode | tee -a /tmp/out/device.txt
+            adb logcat -c || true
             adb shell svc wifi disable
             adb shell svc data disable
             adb shell settings put global airplane_mode_on 1
-            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true || true
             sleep 3
             adb shell settings get global airplane_mode_on
             adb shell ping -c 1 -W 2 api.github.com || echo "NO NETWORK (expected)"
-            adb shell am start -W -n $ACT
-            sleep 16
-            adb exec-out screencap -p > /tmp/out/01-first-run-popup.png
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 18
+            adb exec-out screencap -p > /tmp/out/01-first-run-video.png
             adb shell uiautomator dump /sdcard/ui1.xml || true
             adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
-            adb shell input tap 540 1100
+            adb shell input tap 540 1150
             sleep 2
-            adb exec-out screencap -p > /tmp/out/02-controls.png
-            adb shell input tap 100 2010
-            sleep 5
-            adb exec-out screencap -p > /tmp/out/03-video-a.png
-            sleep 4
-            adb exec-out screencap -p > /tmp/out/04-video-b.png
-            adb shell input tap 80 350
+            adb shell input tap 540 1150
+            sleep 2
+            adb exec-out screencap -p > /tmp/out/02-video-a.png
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/03-video-b.png
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/04-video-c.png
+            adb shell input tap 81 349
             sleep 3
             adb exec-out screencap -p > /tmp/out/05-after-close.png
             adb shell uiautomator dump /sdcard/ui2.xml || true
             adb shell cat /sdcard/ui2.xml > /tmp/out/ui2.xml || true
-            adb shell input tap 540 700
-            sleep 3
+            adb shell input tap 540 1400
+            sleep 4
             adb exec-out screencap -p > /tmp/out/06-tap-a.png
-            adb shell input tap 540 1150
+            adb shell input tap 540 1750
             sleep 4
             adb exec-out screencap -p > /tmp/out/07-tap-b.png
-            adb shell input tap 540 1500
+            adb shell input tap 540 2050
             sleep 4
             adb exec-out screencap -p > /tmp/out/08-tap-c.png
             adb shell uiautomator dump /sdcard/ui3.xml || true
             adb shell cat /sdcard/ui3.xml > /tmp/out/ui3.xml || true
-            adb shell am force-stop $PKG
-            adb shell am start -W -n $ACT
-            sleep 14
+            adb shell am force-stop io.github.wa3ijourney.waei.mobile
+            sleep 2
+            adb shell am start -W -n io.github.wa3ijourney.waei.mobile/io.github.wa3ijourney.waei.MainActivity
+            sleep 16
             adb exec-out screencap -p > /tmp/out/09-second-launch.png
             adb logcat -d -b crash > /tmp/out/crash-log.txt || true
             adb logcat -d > /tmp/out/logcat.txt || true
@@ -144,7 +145,7 @@ jobs:
           import os
           def load(p):
               return Image.open(p).convert('RGB') if os.path.exists(p) else None
-          a = load('/tmp/out/03-video-a.png'); b = load('/tmp/out/04-video-b.png'); pop = load('/tmp/out/01-first-run-popup.png')
+          a = load('/tmp/out/02-video-a.png'); b = load('/tmp/out/04-video-c.png'); pop = load('/tmp/out/01-first-run-video.png')
           if not (a and b and pop):
               print('MISSING screenshots'); raise SystemExit(0)
           w, h = a.size
@@ -156,6 +157,10 @@ jobs:
           print('size', a.size, 'video-region changed pixels', changed, 'of', total, 'max', stat[1])
           pop.point(lambda v: v).save('/tmp/out/01-first-run-popup-small.png')
           print('PLAYBACK_PROOF', 'yes' if changed > total*0.02 else 'no')
+          import hashlib
+          for f in ['01-first-run-video','02-video-a','03-video-b','04-video-c','05-after-close','06-tap-a','07-tap-b','08-tap-c','09-second-launch']:
+              p = '/tmp/out/%s.png' % f
+              print(f, hashlib.md5(open(p,'rb').read()).hexdigest() if os.path.exists(p) else 'MISSING')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -175,4 +180,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp out/waei.apk waei.apk
-          gh release create "android-build-$VER" waei.apk out/01-first-run-popup.png out/03-video-a.png out/04-video-b.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
+          gh release create "android-build-$VER" waei.apk out/01-first-run-video.png out/02-video-a.png out/04-video-c.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
