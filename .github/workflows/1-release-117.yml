@@ -47,7 +47,8 @@ jobs:
           print('U1_GUARD on the live page:', g)
           assert g == 2, 'the live page does not carry the sprite guard twice'
           assert s.count('U1_READY') == 0, 'a diagnostic log is still on the live page'
-          assert s.count('u1(n,c)') == 0 and s.count('u1(wt,fe)') == 0, 'an unguarded sprite lookup is still on the live page'
+          assert s.count(',[d,f,u,m,p]=u1(n,c),') == 0, 'the Pl lookup is still unguarded on the live page'
+          assert s.count(',[Et,An,Ra,Ee,Jn]=u1(wt,fe),') == 0, 'the de lookup is still unguarded on the live page'
           assert 'how-to-play.mp4' in s and 'wa3i-build-reset")!=="3"' in s
           print('live page already guarded; nothing to patch')
           PY
