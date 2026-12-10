@@ -96,6 +96,16 @@ def tap_any(xml, needles):
     return None
 
 
+def dismiss_anr(xml):
+    """The emulator's launcher sometimes shows an ANR dialog that covers the app."""
+    for label in ['Wait', 'انتظار']:
+        if any(label == t for t in texts(xml)):
+            tap_text(xml, label)
+            time.sleep(2)
+            return True
+    return False
+
+
 def decoder_lines():
     out = adb('logcat', '-d', '-s', 'cr_MediaCodecBridge', timeout=60).stdout
     return [l for l in out.splitlines() if 'MediaCodec video decoder' in l]
@@ -122,10 +132,15 @@ def main():
     time.sleep(4)
 
     xml = dump('01-first-run')
+    if dismiss_anr(xml):
+        time.sleep(3)
+        xml = dump('01-first-run-anr')
     popup = any(CLOSE in t for t in texts(xml))
     if not popup:
         time.sleep(8)
         xml = dump('01-first-run-b')
+        dismiss_anr(xml)
+        xml = dump('01-first-run-b2')
         popup = any(CLOSE in t for t in texts(xml))
     shot('01-first-run')
     note('POPUP_ON_FIRST_RUN=%s' % ('yes' if popup else 'no'))
@@ -162,6 +177,9 @@ def main():
     entered = tap_any(xml, ['ادخل حي النخيل', 'ادخل على النخيل'])
     time.sleep(5)
     xml = dump('04-neighbourhood')
+    if dismiss_anr(xml):
+        time.sleep(3)
+        xml = dump('04-neighbourhood-b')
     shot('04-neighbourhood')
     note('ENTERED_NEIGHBOURHOOD=%s' % (entered or 'no'))
 
