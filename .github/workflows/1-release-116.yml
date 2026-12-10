@@ -109,8 +109,8 @@ jobs:
         run: |
           cp out/waei.apk waei.apk
           ASSETS="waei.apk"
-          for f in out/package-info.txt out/apk-md5.txt out/sources.txt out/01-first-run.png out/02-playing.png out/06-case.png out/08-second-launch.png out/crash-log.txt; do
-            if [ -f "$f" ]; then ASSETS="$ASSETS $f"; fi
+          for f in out/package-info.txt out/apk-md5.txt out/sources.txt out/popup-first-run.png out/video-playing-0m14.png out/video-playing-0m26.png out/second-launch-no-popup.png; do
+            if [ -s "$f" ]; then ASSETS="$ASSETS $f"; fi
           done
           echo "assets: $ASSETS"
           gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 116" --latest --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet, with its original audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
