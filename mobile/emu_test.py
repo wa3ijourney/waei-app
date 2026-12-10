@@ -192,9 +192,22 @@ def main():
         shot('05-next-%d' % step)
         note('ADVANCE_%d=%s' % (step, used))
 
+    if tap_text(xml, 'ارجع للساحة'):
+        time.sleep(4)
+        xml = dump('05b-map')
+        shot('05b-map')
+
     note('SCREEN_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:22]))
 
     opened = 'no'
+    if tap_text(xml, '!'):
+        time.sleep(6)
+        after = dump('06-case-bang')
+        new = set(texts(after)) - set(texts(xml))
+        if new:
+            opened = 'bang-node'
+            xml = after
+            note('CASE_NEW_TEXTS=%s' % ' | '.join(sorted(t for t in new)[:10]))
     for label, x, y in [('marker-a', 130, 1448), ('marker-b', 943, 1700),
                         ('marker-c', 540, 1500), ('marker-d', 300, 1800)]:
         before = set(texts(xml))
