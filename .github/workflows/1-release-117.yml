@@ -31,7 +31,7 @@ jobs:
           curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
           curl -fsSL "https://wa3ijourney.github.io/how-to-play.mp4?cb=$GITHUB_RUN_ID" -o web/how-to-play.mp4
           md5sum web/index.html web/how-to-play.mp4 | tee /tmp/out/sources.txt
-          test "$(md5sum web/index.html | cut -d' ' -f1)" = "f4d1dd5923a61199a81a52cf53c6f1b8"
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "556667a32020e92bbafea5650bd3528a"
           test "$(md5sum web/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
           test "$(stat -c%s web/how-to-play.mp4)" = "11193541"
           grep -q "wa-howto-video-js" web/index.html
@@ -39,30 +39,18 @@ jobs:
           grep -q 'wa3i-build-reset")!=="3"' web/index.html
           ! grep -q "__wa3iAudio" web/index.html
           ! grep -q "/audio/" web/index.html
-      - name: Apply the sprite guard and the diagnostics
+      - name: Check the sprite guard is on the live page (idempotent)
         run: |
           python3 - <<'PY'
           s = open('web/index.html', encoding='utf-8').read()
-          GUARD = ('(function(){var r=(typeof u1==="function")?u1(%s):null;'
-                   'if(!Array.isArray(r)){try{console.error("U1_GUARD%s",String(typeof u1),new Error().stack)}catch(_){}'
-                   'r=[0,174,60,168,30];}return r;})()')
-          a1 = 'let c=d1(n,t.face,t.moving,t.walk,l,a.running,r),[d,f,u,m,p]=u1(n,c),'
-          b1 = 'let c=d1(n,t.face,t.moving,t.walk,l,a.running,r),[d,f,u,m,p]=' + (GUARD % ('n,c', '')) + ','
-          a2 = ',[Et,An,Ra,Ee,Jn]=u1(wt,fe),'
-          b2 = ',[Et,An,Ra,Ee,Jn]=' + (GUARD % ('wt,fe', '2')) + ','
-          a3 = 'return fr;};function Pl('
-          b3 = 'return fr;};console.log("U1_READY",typeof u1);function Pl('
-          for name, a, b in (('pl', a1, b1), ('de', a2, b2), ('ready', a3, b3)):
-              n = s.count(a)
-              assert n == 1, '%s anchor found %d times' % (name, n)
-              s = s.replace(a, b)
-          open('web/index.html', 'w', encoding='utf-8').write(s)
-          assert s.count('U1_GUARD') == 2, s.count('U1_GUARD')
-          assert s.count('U1_READY') == 1
+          g = s.count('U1_GUARD')
+          print('U1_GUARD on the live page:', g)
+          assert g == 2, 'the live page does not carry the sprite guard twice'
+          assert s.count('U1_READY') == 0, 'a diagnostic log is still on the live page'
+          assert s.count('u1(n,c)') == 0 and s.count('u1(wt,fe)') == 0, 'an unguarded sprite lookup is still on the live page'
           assert 'how-to-play.mp4' in s and 'wa3i-build-reset")!=="3"' in s
-          print('patched', len(s), 'chars')
+          print('live page already guarded; nothing to patch')
           PY
-          md5sum web/index.html | tee -a /tmp/out/sources.txt
       - run: node mobile/sync-www.mjs
       - run: python3 mobile/fetch_fonts.py --patch
       - name: Check the bundled copy
@@ -77,7 +65,7 @@ jobs:
           assert 'wa3i-build-reset")!=="3"' in s, 'build-reset key changed'
           assert 'maximum-scale=1' in s, 'viewport patch missing'
           assert s.count('U1_GUARD') == 2, 'sprite guard missing in the bundled copy'
-          assert s.count('U1_READY') == 1, 'U1_READY missing in the bundled copy'
+          assert s.count('U1_READY') == 0, 'a diagnostic log is in the bundled copy'
           print('bundled index.html', len(s), 'chars; video block, video src, build-reset 3, viewport and the sprite guard all present')
           PY
       - name: Build the release APK
@@ -99,7 +87,7 @@ jobs:
           test "$(unzip -p /tmp/out/waei.apk assets/www/how-to-play.mp4 | md5sum | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
           unzip -p /tmp/out/waei.apk assets/www/index.html > /tmp/out/apk-index.html
           test "$(grep -c 'U1_GUARD' /tmp/out/apk-index.html)" = "2"
-          test "$(grep -c 'U1_READY' /tmp/out/apk-index.html)" = "1"
+          test "$(grep -c 'U1_READY' /tmp/out/apk-index.html)" = "0"
           md5sum /tmp/out/waei.apk | tee /tmp/out/apk-md5.txt
       - name: Enable KVM
         run: |
@@ -142,5 +130,5 @@ jobs:
             if [ -s "$f" ]; then ASSETS="$ASSETS $f"; fi
           done
           echo "assets: $ASSETS"
-          gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 117" --latest --notes "Same signing key as android-v1.0.1, so it installs over the old app with no data loss. Fix: the sprite draw call now checks the sprite lookup before using it and falls back to the standby frame instead of showing the green error screen; if it ever falls back it logs U1_GUARD with a stack, and a U1_READY line is logged when the sprite lookup is ready. Nothing else in the game changed: same content as the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) plus this guard, the how-to-play video is bundled inside the app (11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) with its original audio, and the save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
+          gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 117" --latest --notes "Same signing key as android-v1.0.1, so it installs over the old app with no data loss. Fix: the sprite draw call now checks the sprite lookup before using it and falls back to the standby frame instead of showing the green error screen; if it ever falls back it writes U1_GUARD with a stack to the console, and there are no log lines otherwise. Nothing else in the game changed: the same page that is live now (md5 556667a32020e92bbafea5650bd3528a, guard included), the how-to-play video is bundled inside the app (11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) with its original audio, and the save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
           gh release view "android-build-$VER" --json tagName,isLatest,url,assets --jq '{tag:.tagName,latest:.isLatest,url:.url,assets:[.assets[]|{name,size}]}'
