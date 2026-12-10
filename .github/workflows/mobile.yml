@@ -1,8 +1,5 @@
 name: Signed Android distribution
 on:
-  push:
-    branches: ['android-distribution']
-    paths: ['web/**']
   workflow_dispatch:
 permissions:
   contents: write

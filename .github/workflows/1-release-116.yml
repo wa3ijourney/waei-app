@@ -1,0 +1,178 @@
+name: Release build 116 (how-to-play video inside the app)
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'publish a release? yes/no'
+        required: true
+        default: 'no'
+permissions:
+  contents: write
+env:
+  VER: "116"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore the existing signing key
+        env:
+          SIGNING_KEY: ${{ secrets.WAEI_RELEASE_KEYSTORE_B64 }}
+        run: |
+          test -n "$SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > mobile/android/waei.jks
+          chmod 600 mobile/android/waei.jks
+          printf 'storeFile=waei.jks\nstorePassword=android\nkeyAlias=waei\nkeyPassword=android\n' > mobile/android/keystore.properties
+      - name: Take the live game page and the video
+        run: |
+          mkdir -p /tmp/out
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
+          curl -fsSL "https://wa3ijourney.github.io/how-to-play.mp4?cb=$GITHUB_RUN_ID" -o web/how-to-play.mp4
+          md5sum web/index.html web/how-to-play.mp4 | tee /tmp/out/sources.txt
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "f4d1dd5923a61199a81a52cf53c6f1b8"
+          test "$(md5sum web/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          test "$(stat -c%s web/how-to-play.mp4)" = "11193541"
+          grep -q "wa-howto-video-js" web/index.html
+          grep -q "how-to-play.mp4" web/index.html
+          grep -q 'wa3i-build-reset")!=="3"' web/index.html
+          ! grep -q "__wa3iAudio" web/index.html
+          ! grep -q "/audio/" web/index.html
+      - run: node mobile/sync-www.mjs
+      - run: python3 mobile/fetch_fonts.py --patch
+      - name: Check the bundled copy
+        run: |
+          ls -l mobile/android/app/src/main/assets/www/ | tee /tmp/out/bundled-files.txt
+          test -s mobile/android/app/src/main/assets/www/how-to-play.mp4
+          test "$(md5sum mobile/android/app/src/main/assets/www/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          python3 - <<'PY'
+          s = open('mobile/android/app/src/main/assets/www/index.html', encoding='utf-8').read()
+          assert 'wa-howto-video-js' in s, 'video block missing'
+          assert 'how-to-play.mp4' in s, 'video src missing'
+          assert 'wa3i-build-reset")!=="3"' in s, 'build-reset key changed'
+          assert 'maximum-scale=1' in s, 'viewport patch missing'
+          print('bundled index.html', len(s), 'chars; video block, video src, build-reset 3 and viewport all present')
+          PY
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: |
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+          cp app/build/outputs/apk/release/*.apk /tmp/out/waei.apk
+      - name: Verify signature, version and the bundled video
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs /tmp/out/waei.apk | head -12
+          "$BT/aapt" dump badging /tmp/out/waei.apk | head -3 | tee /tmp/out/package-info.txt
+          grep -q "versionCode='116'" /tmp/out/package-info.txt
+          curl -fsSL -o /tmp/out/old.apk "https://github.com/wa3ijourney/waei-app/releases/download/android-v1.0.1/waei.apk"
+          A=$("$BT/apksigner" verify --print-certs /tmp/out/old.apk | grep -i "SHA-256")
+          B=$("$BT/apksigner" verify --print-certs /tmp/out/waei.apk | grep -i "SHA-256")
+          echo "$A"; echo "$B"; test "$A" = "$B"
+          unzip -l /tmp/out/waei.apk | grep "assets/www/" | tee /tmp/out/apk-assets.txt
+          test "$(unzip -p /tmp/out/waei.apk assets/www/how-to-play.mp4 | md5sum | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          md5sum /tmp/out/waei.apk | tee /tmp/out/apk-md5.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator test offline (popup once, video plays, a case opens, no crash)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -x
+            PKG=io.github.wa3ijourney.waei.mobile
+            ACT=$PKG/io.github.wa3ijourney.waei.MainActivity
+            adb shell wm size > /tmp/out/device.txt; adb shell wm density >> /tmp/out/device.txt
+            adb install /tmp/out/waei.apk
+            adb shell dumpsys package $PKG | grep versionCode | tee -a /tmp/out/device.txt
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell settings put global airplane_mode_on 1
+            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true || true
+            sleep 3
+            adb shell settings get global airplane_mode_on
+            adb shell ping -c 1 -W 2 api.github.com || echo "NO NETWORK (expected)"
+            adb shell am start -W -n $ACT
+            sleep 16
+            adb exec-out screencap -p > /tmp/out/01-first-run-popup.png
+            adb shell uiautomator dump /sdcard/ui1.xml || true
+            adb shell cat /sdcard/ui1.xml > /tmp/out/ui1.xml || true
+            adb shell input tap 540 1100
+            sleep 2
+            adb exec-out screencap -p > /tmp/out/02-controls.png
+            adb shell input tap 100 2010
+            sleep 5
+            adb exec-out screencap -p > /tmp/out/03-video-a.png
+            sleep 4
+            adb exec-out screencap -p > /tmp/out/04-video-b.png
+            adb shell input tap 80 350
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/05-after-close.png
+            adb shell uiautomator dump /sdcard/ui2.xml || true
+            adb shell cat /sdcard/ui2.xml > /tmp/out/ui2.xml || true
+            adb shell input tap 540 700
+            sleep 3
+            adb exec-out screencap -p > /tmp/out/06-tap-a.png
+            adb shell input tap 540 1150
+            sleep 4
+            adb exec-out screencap -p > /tmp/out/07-tap-b.png
+            adb shell input tap 540 1500
+            sleep 4
+            adb exec-out screencap -p > /tmp/out/08-tap-c.png
+            adb shell uiautomator dump /sdcard/ui3.xml || true
+            adb shell cat /sdcard/ui3.xml > /tmp/out/ui3.xml || true
+            adb shell am force-stop $PKG
+            adb shell am start -W -n $ACT
+            sleep 14
+            adb exec-out screencap -p > /tmp/out/09-second-launch.png
+            adb logcat -d -b crash > /tmp/out/crash-log.txt || true
+            adb logcat -d > /tmp/out/logcat.txt || true
+            ! grep -q "FATAL EXCEPTION" /tmp/out/crash-log.txt
+      - name: Measure the video frames
+        if: always()
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageChops
+          import os
+          def load(p):
+              return Image.open(p).convert('RGB') if os.path.exists(p) else None
+          a = load('/tmp/out/03-video-a.png'); b = load('/tmp/out/04-video-b.png'); pop = load('/tmp/out/01-first-run-popup.png')
+          if not (a and b and pop):
+              print('MISSING screenshots'); raise SystemExit(0)
+          w, h = a.size
+          box = (int(w*0.10), int(h*0.20), int(w*0.90), int(h*0.80))
+          diff = ImageChops.difference(a.crop(box), b.crop(box))
+          stat = diff.convert('L').getextrema()
+          changed = sum(1 for px in diff.convert('L').getdata() if px > 12)
+          total = diff.size[0]*diff.size[1]
+          print('size', a.size, 'video-region changed pixels', changed, 'of', total, 'max', stat[1])
+          pop.point(lambda v: v).save('/tmp/out/01-first-run-popup-small.png')
+          print('PLAYBACK_PROOF', 'yes' if changed > total*0.02 else 'no')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-116-proof
+          path: /tmp/out/
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: build-116-proof, path: out}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp out/waei.apk waei.apk
+          gh release create "android-build-$VER" waei.apk out/01-first-run-popup.png out/03-video-a.png out/04-video-b.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest

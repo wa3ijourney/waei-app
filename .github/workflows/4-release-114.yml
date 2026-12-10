@@ -1,9 +1,6 @@
 name: Release build 114 (placement spots for shop items)
 on:
   workflow_dispatch:
-  push:
-    branches: ['android-distribution']
-    paths: ['.github/workflows/**']
 permissions:
   contents: write
 env:

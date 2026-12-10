@@ -1,9 +1,6 @@
 name: Release build 115 (spots beside palms and trees, used items leave the sheet)
 on:
   workflow_dispatch:
-  push:
-    branches: ['android-distribution']
-    paths: ['.github/workflows/**']
 permissions:
   contents: write
 env:

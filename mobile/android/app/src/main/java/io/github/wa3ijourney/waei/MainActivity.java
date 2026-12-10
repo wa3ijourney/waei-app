@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,7 +27,13 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.FileInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /** غلاف التطبيق: WebView ملء الشاشة يعرض اللعبة من ملفات التطبيق نفسه. */
 public class MainActivity extends Activity {
@@ -80,6 +87,72 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("document.documentElement&&document.documentElement.style.setProperty('--sat','" + Math.round(topInsetPx / d) + "px')", null);
     }
 
+    // فيديو «إزاي تلعب» محفوظ جوه التطبيق؛ لازم نوعه يكون معروف للمشغّل ويدعم Range عشان يشتغل من غير نت
+    private static String mediaMime(String path) {
+        String p = path.toLowerCase(Locale.ROOT);
+        if (p.endsWith(".mp4")) return "video/mp4";
+        if (p.endsWith(".m4v")) return "video/mp4";
+        if (p.endsWith(".webm")) return "video/webm";
+        if (p.endsWith(".m4a")) return "audio/mp4";
+        if (p.endsWith(".mp3")) return "audio/mpeg";
+        return null;
+    }
+
+    private WebResourceResponse serveMedia(String assetPath, String mime, WebResourceRequest request) throws IOException {
+        AssetFileDescriptor afd = getAssets().openFd(assetPath);
+        long length = afd.getLength();
+        FileInputStream fis = new FileInputStream(afd.getFileDescriptor());
+        if (fis.skip(afd.getStartOffset()) != afd.getStartOffset()) throw new IOException("seek to asset start failed");
+        long from = 0, to = length - 1;
+        boolean partial = false;
+        String range = request.getRequestHeaders().get("Range");
+        if (range != null && range.startsWith("bytes=")) {
+            String spec = range.substring(6).trim();
+            int dash = spec.indexOf('-');
+            if (dash >= 0) {
+                String a = spec.substring(0, dash).trim();
+                String b = spec.substring(dash + 1).trim();
+                try {
+                    if (!a.isEmpty()) {
+                        from = Long.parseLong(a);
+                        if (!b.isEmpty()) to = Math.min(Long.parseLong(b), length - 1);
+                    } else if (!b.isEmpty()) {
+                        from = Math.max(0, length - Long.parseLong(b));
+                    }
+                    partial = true;
+                } catch (NumberFormatException ignored) {
+                    from = 0; to = length - 1; partial = false;
+                }
+            }
+        }
+        if (from < 0 || from >= length || to < from) { from = 0; to = length - 1; partial = false; }
+        if (from > 0 && fis.skip(from) != from) throw new IOException("seek to range start failed");
+        long count = to - from + 1;
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept-Ranges", "bytes");
+        headers.put("Content-Length", Long.toString(count));
+        if (partial) headers.put("Content-Range", "bytes " + from + "-" + to + "/" + length);
+        InputStream body = new BoundedStream(fis, count);
+        return new WebResourceResponse(mime, null, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers, body);
+    }
+
+    private static final class BoundedStream extends FilterInputStream {
+        private long left;
+        BoundedStream(InputStream in, long limit) { super(in); left = limit; }
+        @Override public int read() throws IOException {
+            if (left <= 0) return -1;
+            int b = super.read();
+            if (b >= 0) left--;
+            return b;
+        }
+        @Override public int read(byte[] buf, int off, int len) throws IOException {
+            if (left <= 0) return -1;
+            int n = super.read(buf, off, (int) Math.min(len, left));
+            if (n > 0) left -= n;
+            return n;
+        }
+    }
+
     private void createWebView(FrameLayout root) {
         web = new WebView(this);
         web.setBackgroundColor(NIGHT);
@@ -107,6 +180,8 @@ public class MainActivity extends Activity {
                 if (!HOST.equals(u.getHost())) return null;
                 String path = u.getPath() == null || u.getPath().equals("/") ? "index.html" : u.getPath().substring(1);
                 try {
+                    String media = mediaMime(path);
+                    if (media != null) return serveMedia("www/" + path, media, request);
                     String mime = path.endsWith(".html") ? "text/html" : "application/octet-stream";
                     return new WebResourceResponse(mime, "utf-8", getAssets().open("www/" + path));
                 } catch (IOException e) {

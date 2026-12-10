@@ -11,8 +11,17 @@ const end = html.lastIndexOf('</body>');
 if (html.includes(appJs)) { } else html = end < 0 ? html + `<script>${appJs}</script>` : html.slice(0, end) + `<script>${appJs}</script>` + html.slice(end);
 const fonts = path.join(root, 'mobile/fonts/fonts.css');
 if (fs.existsSync(fonts)) html = html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/, () => `<style>${fs.readFileSync(fonts, 'utf8')}</style>`);
-for (const dir of ['mobile/android/app/src/main/assets/www', 'mobile/ios/Waei/www']) {
+const targets = ['mobile/android/app/src/main/assets/www', 'mobile/ios/Waei/www'];
+for (const dir of targets) {
   fs.mkdirSync(path.join(root, dir), { recursive: true });
   fs.writeFileSync(path.join(root, dir, 'index.html'), html);
   console.log(dir + '/index.html', Math.round(html.length / 1024), 'K chars');
+}
+// فيديو «إزاي تلعب» وأي وسائط تانية في web/: تتحط جنب index.html في الأصول عشان تشتغل من غير نت
+const media = fs.readdirSync(path.join(root, 'web')).filter(f => /\.(mp4|m4v|webm|m4a|mp3)$/i.test(f));
+for (const dir of targets) {
+  for (const f of media) {
+    fs.copyFileSync(path.join(root, 'web', f), path.join(root, dir, f));
+    console.log(dir + '/' + f, Math.round(fs.statSync(path.join(root, dir, f)).size / 1024), 'KB');
+  }
 }
