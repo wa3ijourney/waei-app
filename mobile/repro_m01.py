@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Reproduce the build 116 crash on the way to case M-01 inside the app's WebView.
 
-Path: open the app -> dismiss the how-to video -> enter the community
-neighbourhood -> skip the intro -> open the character switch sheet -> open
-case M-01. Every step writes a screenshot and a uiautomator dump, and every
-WebView console line the app logs is collected at the end.
+Two paths, both from the neighbourhood:
+  A. open case M-01 straight from the mission board,
+  B. open the character switch sheet, pick a character, then "روح للمهمة"
+     and open the case from the list that appears.
+
+Every step writes a screenshot and a uiautomator dump; every WebView console
+line the app logs is collected at the end.
 """
 import os
 import re
@@ -16,6 +19,7 @@ OUT = '/tmp/out'
 PKG = 'io.github.wa3ijourney.waei.mobile'
 ACT = PKG + '/io.github.wa3ijourney.waei.MainActivity'
 CLOSE = 'اقفل الفيديو'
+CASE = 'ساحة بلا أصوات'
 os.makedirs(OUT, exist_ok=True)
 summary = []
 
@@ -86,6 +90,18 @@ def tap_any(xml, needles):
     return None
 
 
+def console_lines():
+    out = adb('logcat', '-d', timeout=90).stdout
+    return [l for l in out.splitlines() if 'CONSOLE' in l]
+
+
+def report_console(tag):
+    lines = console_lines()
+    note('CONSOLE_%s=%d' % (tag, len(lines)))
+    for l in lines[-10:]:
+        note('CONSOLE_%s: %s' % (tag, l.strip()[:260]))
+
+
 def main():
     adb('install', '-r', '/tmp/out/waei.apk', timeout=180)
     adb('logcat', '-c')
@@ -102,11 +118,9 @@ def main():
     if not any(CLOSE in t for t in texts(xml)):
         time.sleep(8)
         xml = dump('01-start-b')
-    shot('01-start')
     if tap_text(xml, CLOSE):
         time.sleep(3)
         xml = dump('02-closed')
-    shot('02-closed')
 
     tap_any(xml, ['ادخل حي النخيل', 'ادخل على النخيل'])
     time.sleep(5)
@@ -117,52 +131,73 @@ def main():
             break
         time.sleep(4)
         xml = dump('04-step-%d' % step)
-        shot('04-step-%d' % step)
-        note('STEP_%d=%s' % (step, used))
     if tap_text(xml, 'ارجع للساحة'):
         time.sleep(4)
         xml = dump('05-map')
-    shot('05-map')
-    note('MAP_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
 
-    opened = tap_any(xml, ['تبديل الشخصية'])
-    if not opened:
-        tap(1000, 190, 'avatar-header')
-        time.sleep(4)
-        xml = dump('06-sheet')
-        opened = 'avatar' if any('تبديل الشخصية' in t for t in texts(xml)) else 'no'
-    time.sleep(3)
-    xml = dump('06-sheet')
-    shot('06-sheet')
-    note('CHARACTER_SHEET=%s' % opened)
-    note('SHEET_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
-
-    for label in ['سلمى', 'يوسف', 'مريم', 'آدم', 'البنات', 'بنت']:
-        if tap_text(xml, label):
-            note('PICKED=%s' % label)
-            break
-    time.sleep(5)
-    xml = dump('07-after-pick')
-    shot('07-after-pick')
-    note('AFTER_PICK_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
-
-    hit = tap_any(xml, ['ساحة بلا أصوات', 'M-01', 'القضية'])
+    # into the community zone: main menu -> حي المجتمع
+    if not tap_text(xml, 'حي المجتمع'):
+        tap_text(xml, 'القايمة الرئيسية')
+        time.sleep(3)
+        xml = dump('06-menu')
+        note('MENU_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
+        tap_text(xml, 'حي المجتمع')
     time.sleep(6)
-    xml = dump('08-case')
-    shot('08-case')
-    note('CASE_TAP=%s' % (hit or 'no'))
-    note('CASE_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
+    xml = dump('07-community')
+    shot('07-community')
+    note('COMMUNITY_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:30]))
 
-    log = adb('logcat', '-d').stdout
-    console = [l for l in log.splitlines() if 'CONSOLE' in l or 'chromium' in l.lower() and 'error' in l.lower()]
-    with open(os.path.join(OUT, 'console.txt'), 'w', encoding='utf-8') as fh:
-        fh.write('\n'.join(console))
+    # A. open the case straight from the mission board
+    opened = tap_any(xml, ['خريطة المهمات', 'دفتر الحي', CASE])
+    time.sleep(4)
+    xml = dump('08-board')
+    shot('08-board')
+    note('BOARD_OPENED_WITH=%s' % (opened or 'no'))
+    note('BOARD_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:30]))
+    hit = tap_any(xml, [CASE, 'M-01'])
+    time.sleep(6)
+    xml = dump('09-case-a')
+    shot('09-case-a')
+    note('CASE_A_TAP=%s' % (hit or 'no'))
+    note('CASE_A_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:30]))
+    report_console('A')
+
+    # back out
+    tap_any(xml, ['رجوع', 'اقفل', 'القايمة الرئيسية'])
+    time.sleep(3)
+    xml = dump('10-back')
+
+    # B. the character switch path Ahlam used
+    if not tap_text(xml, 'تبديل الشخصية'):
+        tap(990, 2150, 'pa-btn-guess')
+        time.sleep(4)
+        xml = dump('11-sheet')
+    sheet = 'تبديل الشخصية' in ' '.join(texts(xml))
+    note('CHARACTER_SHEET=%s' % ('yes' if sheet else 'no'))
+    shot('11-sheet')
+    note('SHEET_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
+    if sheet:
+        tap_any(xml, ['العب بأنس', 'العب بنور'])
+        time.sleep(4)
+        xml = dump('12-switched')
+        shot('12-switched')
+        note('SWITCHED_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:20]))
+        tap_any(xml, ['روح للمهمة'])
+        time.sleep(5)
+        xml = dump('13-cases')
+        shot('13-cases')
+        note('CASE_LIST_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:25]))
+        hit2 = tap_any(xml, [CASE, 'M-01'])
+        time.sleep(6)
+        xml = dump('14-case-b')
+        shot('14-case-b')
+        note('CASE_B_TAP=%s' % (hit2 or 'no'))
+        note('CASE_B_TEXTS=%s' % ' | '.join(sorted(set(t for t in texts(xml) if t))[:30]))
+    report_console('B')
+
     crash = adb('logcat', '-d', '-b', 'crash').stdout
     with open(os.path.join(OUT, 'crash-log.txt'), 'w', encoding='utf-8') as fh:
         fh.write(crash)
-    note('CONSOLE_LINES=%d' % len(console))
-    for l in console[-12:]:
-        note('CONSOLE: ' + l.strip()[:220])
     note('CRASH_BYTES=%d' % len(crash))
 
     print('\n===== SUMMARY =====', flush=True)
