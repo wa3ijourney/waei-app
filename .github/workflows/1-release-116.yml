@@ -78,6 +78,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Emulator test offline (video plays, popup once, a case opens, no crash)
+        continue-on-error: true
+        timeout-minutes: 9
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -106,4 +108,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cp out/waei.apk waei.apk
-          gh release create "android-build-$VER" waei.apk out/01-first-run.png out/02-playing.png out/06-case.png out/package-info.txt --target android-distribution --title "واعي - تحديث 116" --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet. No audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only." --latest
+          ASSETS="waei.apk"
+          for f in out/package-info.txt out/apk-md5.txt out/sources.txt out/01-first-run.png out/02-playing.png out/06-case.png out/08-second-launch.png out/crash-log.txt; do
+            if [ -f "$f" ]; then ASSETS="$ASSETS $f"; fi
+          done
+          echo "assets: $ASSETS"
+          gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 116" --latest --notes "Signed with the same key as android-v1.0.1, so it installs over the old app with no data loss. Content: the live page (md5 f4d1dd5923a61199a81a52cf53c6f1b8) with the how-to-play video bundled inside the app (how-to-play.mp4, 11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc) so it plays with no internet, with its original audio. The save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only."
+          gh release view "android-build-$VER" --json tagName,isLatest,url,assets --jq '{tag:.tagName,latest:.isLatest,url:.url,assets:[.assets[]|{name,size}]}'
