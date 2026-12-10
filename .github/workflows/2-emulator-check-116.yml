@@ -1,0 +1,40 @@
+name: Emulator check for build 116 (case from the map)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the published APK
+        run: |
+          mkdir -p /tmp/out
+          curl -fsSL -o /tmp/out/waei.apk "https://github.com/wa3ijourney/waei-app/releases/latest/download/waei.apk?cb=$GITHUB_RUN_ID"
+          md5sum /tmp/out/waei.apk | tee /tmp/out/apk-md5.txt
+          ls -l /tmp/out/waei.apk | tee -a /tmp/out/apk-md5.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator check (cold boot)
+        continue-on-error: true
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot -no-boot-anim -camera-back none -camera-front none
+          script: |
+            set -x
+            python3 mobile/emu_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-check-116
+          path: /tmp/out/
