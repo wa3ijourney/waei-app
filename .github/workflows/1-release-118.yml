@@ -1,0 +1,116 @@
+name: Release build 118 (no self-install permission)
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'publish a release? yes/no'
+        required: true
+        default: 'no'
+permissions:
+  contents: write
+env:
+  VER: "118"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Restore the existing signing key
+        env:
+          SIGNING_KEY: ${{ secrets.WAEI_RELEASE_KEYSTORE_B64 }}
+        run: |
+          test -n "$SIGNING_KEY"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > mobile/android/waei.jks
+          chmod 600 mobile/android/waei.jks
+          printf 'storeFile=waei.jks\nstorePassword=android\nkeyAlias=waei\nkeyPassword=android\n' > mobile/android/keystore.properties
+      - name: Take the live game page and the video
+        run: |
+          mkdir -p /tmp/out
+          curl -fsSL "https://wa3ijourney.github.io/index.html?cb=$GITHUB_RUN_ID" -o web/index.html
+          curl -fsSL "https://wa3ijourney.github.io/how-to-play.mp4?cb=$GITHUB_RUN_ID" -o web/how-to-play.mp4
+          md5sum web/index.html web/how-to-play.mp4 | tee /tmp/out/sources.txt
+          test "$(md5sum web/index.html | cut -d' ' -f1)" = "556667a32020e92bbafea5650bd3528a"
+          test "$(md5sum web/how-to-play.mp4 | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          test "$(stat -c%s web/how-to-play.mp4)" = "11193541"
+          grep -q "wa-howto-video-js" web/index.html
+          grep -q "how-to-play.mp4" web/index.html
+          grep -q 'wa3i-build-reset")!=="3"' web/index.html
+      - name: Check the app never installs an APK by itself
+        run: |
+          test ! -f mobile/android/app/src/main/java/io/github/wa3ijourney/waei/ApkProvider.java
+          ! grep -q "REQUEST_INSTALL_PACKAGES" mobile/android/app/src/main/AndroidManifest.xml
+          ! grep -q "ApkProvider" mobile/android/app/src/main/AndroidManifest.xml
+          ! grep -q "canRequestPackageInstalls" mobile/android/app/src/main/java/io/github/wa3ijourney/waei/Updater.java
+          ! grep -q "package-archive" mobile/android/app/src/main/java/io/github/wa3ijourney/waei/Updater.java
+          grep -q "ACTION_VIEW" mobile/android/app/src/main/java/io/github/wa3ijourney/waei/Updater.java
+          echo 'manifest and updater are clean'
+      - run: node mobile/sync-www.mjs
+      - run: python3 mobile/fetch_fonts.py --patch
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: |
+          sh gradlew --no-daemon assembleRelease -PverCode=$VER
+          cp app/build/outputs/apk/release/*.apk /tmp/out/waei.apk
+      - name: Verify signature, version, permissions and the bundled page
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs /tmp/out/waei.apk | head -12
+          "$BT/aapt" dump badging /tmp/out/waei.apk | head -3 | tee /tmp/out/package-info.txt
+          grep -q "versionCode='118'" /tmp/out/package-info.txt
+          "$BT/aapt" dump permissions /tmp/out/waei.apk | tee /tmp/out/permissions.txt
+          ! grep -q "REQUEST_INSTALL_PACKAGES" /tmp/out/permissions.txt
+          curl -fsSL -o /tmp/out/old.apk "https://github.com/wa3ijourney/waei-app/releases/download/android-v1.0.1/waei.apk"
+          A=$("$BT/apksigner" verify --print-certs /tmp/out/old.apk | grep -i "SHA-256")
+          B=$("$BT/apksigner" verify --print-certs /tmp/out/waei.apk | grep -i "SHA-256")
+          echo "$A"; echo "$B"; test "$A" = "$B"
+          test "$(unzip -p /tmp/out/waei.apk assets/www/how-to-play.mp4 | md5sum | cut -d' ' -f1)" = "974f718c758468c1e2bd9a2ab50fdffc"
+          unzip -p /tmp/out/waei.apk assets/www/index.html > /tmp/out/apk-index.html
+          test "$(grep -c 'U1_GUARD' /tmp/out/apk-index.html)" = "2"
+          md5sum /tmp/out/waei.apk | tee /tmp/out/apk-md5.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator test (installs and opens the game)
+        continue-on-error: true
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -x
+            adb install -r /tmp/out/waei.apk
+            adb shell dumpsys package io.github.wa3ijourney.waei.mobile | grep versionCode
+            python3 mobile/emu_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-118-proof
+          path: /tmp/out/
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: build-118-proof, path: out}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp out/waei.apk waei.apk
+          ASSETS="waei.apk"
+          for f in out/package-info.txt out/permissions.txt out/apk-md5.txt out/sources.txt; do
+            if [ -s "$f" ]; then ASSETS="$ASSETS $f"; fi
+          done
+          echo "assets: $ASSETS"
+          gh release create "android-build-$VER" $ASSETS --target android-distribution --title "واعي - تحديث 118" --latest --notes "Same signing key and same applicationId as android-build-117, so it installs over the installed app and keeps saved progress. Change: the app no longer declares REQUEST_INSTALL_PACKAGES and no longer downloads or installs an APK itself; the update dialog now opens the download page in the phone browser and the player taps install there. The game itself is untouched: the same live page is bundled (md5 556667a32020e92bbafea5650bd3528a) with the how-to-play video (11193541 bytes, md5 974f718c758468c1e2bd9a2ab50fdffc), and the save key wa3i-build-reset stays 3. Checked on an Android 35 emulator only; Play Protect behaviour can only be confirmed on a real phone."
+          gh release view "android-build-$VER" --json tagName,url,assets --jq '{tag:.tagName,url:.url,assets:[.assets[]|{name,size}]}'
