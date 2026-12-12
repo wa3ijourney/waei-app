@@ -37,6 +37,10 @@ jobs:
           grep -q "wa-howto-video-js" web/index.html
           grep -q "how-to-play.mp4" web/index.html
           grep -q 'wa3i-build-reset")!=="3"' web/index.html
+          cp web/index.html web/game.html
+          mkdir -p mobile/android/app/src/main/assets/www
+          cp web/how-to-play.mp4 mobile/android/app/src/main/assets/www/how-to-play.mp4
+          test -s mobile/android/app/src/main/assets/www/how-to-play.mp4
       - name: Check the app never installs an APK by itself
         run: |
           test ! -f mobile/android/app/src/main/java/io/github/wa3ijourney/waei/ApkProvider.java
